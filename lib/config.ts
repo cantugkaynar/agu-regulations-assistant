@@ -2,12 +2,19 @@
 
 export const DISCLAIMER = "Informational only — the official regulation prevails.";
 
+// Ortam değişkenindeki kopyala-yapıştır hatalarını temizle: boşluk, satır sonu, tırnak, "KEY=" öneki.
+function cleanSecret(v: string | undefined): string {
+  let s = (v ?? "").trim().replace(/^["'`]+|["'`]+$/g, "").trim();
+  s = s.replace(/^[A-Z_]+=/, ""); // ör. "GEMINI_API_KEY=AIza..." yapıştırıldıysa
+  return s.replace(/\s+/g, "");
+}
+
 export const config = {
   supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
   supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
   // Sadece sunucuda kullanılır; asla tarayıcıya gönderilmez.
-  supabaseServiceKey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? "",
-  geminiApiKey: process.env.GEMINI_API_KEY ?? "",
+  supabaseServiceKey: cleanSecret(process.env.SUPABASE_SERVICE_ROLE_KEY),
+  geminiApiKey: cleanSecret(process.env.GEMINI_API_KEY),
   chatModel: process.env.GEMINI_CHAT_MODEL || "gemini-3.5-flash-lite",
   judgeModel: process.env.GEMINI_JUDGE_MODEL || process.env.GEMINI_CHAT_MODEL || "gemini-3.5-flash-lite",
   // Ana model yoğun/limitli olduğunda sırayla denenecek yedek modeller (virgülle)
@@ -42,4 +49,16 @@ export function missingServerEnv(): string[] {
   if (!config.supabaseServiceKey) missing.push("SUPABASE_SERVICE_ROLE_KEY");
   if (!config.geminiApiKey) missing.push("GEMINI_API_KEY");
   return missing;
+}
+
+/** Gizli anahtarı göstermeden teşhis bilgisi (yönetim paneli için). */
+export function describeSecret(raw: string | undefined, cleaned: string, kind: "gemini" | "supabase") {
+  const r = raw ?? "";
+  const isGoogle = cleaned.startsWith("AIza") || cleaned.startsWith("AQ.");
+  const isSupabase = cleaned.startsWith("sb_secret_") || cleaned.startsWith("eyJ");
+  let looks_like = cleaned ? "Tanınmayan biçim" : "Boş";
+  if (isGoogle) looks_like = kind === "gemini" ? "Google AI Studio anahtarı ✔" : "⚠️ Google anahtarı — yanlış değişkene girilmiş!";
+  if (cleaned.startsWith("sb_publishable_")) looks_like = "⚠️ Publishable (anon) key — buraya SECRET key girilmeli!";
+  else if (isSupabase) looks_like = kind === "supabase" ? "Supabase secret key ✔" : "⚠️ Supabase anahtarı — yanlış değişkene girilmiş!";
+  return { set: cleaned.length > 0, prefix: cleaned.slice(0, 4), length: cleaned.length, had_whitespace_or_quotes: r !== cleaned, looks_like };
 }

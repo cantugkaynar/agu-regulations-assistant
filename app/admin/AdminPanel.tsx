@@ -138,6 +138,55 @@ function ReportCard({ r, onUpdate }: { r: Report; onUpdate: (id: string, s: Repo
   );
 }
 
+type Diag = {
+  vercel_env: string;
+  deployment: string | null;
+  gemini_key: { set: boolean; prefix: string; length: number; had_whitespace_or_quotes: boolean; looks_like: string };
+  gemini_test: { ok: boolean; status?: number; message: string };
+  supabase_secret: { set: boolean; prefix: string; length: number; looks_like: string };
+  chat_model: string;
+};
+
+function DiagnosticsSection() {
+  const [d, setD] = useState<Diag | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    setBusy(true);
+    const r = await fetch("/api/admin/diagnostics");
+    setD(await r.json().catch(() => null));
+    setBusy(false);
+  }
+  return (
+    <section className="rounded-xl border border-gray-200 bg-white p-4 text-sm">
+      <div className="flex items-center justify-between">
+        <h2 className="font-semibold">🔧 Bağlantı testi</h2>
+        <button onClick={run} disabled={busy} className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs hover:bg-gray-50">
+          {busy ? "Test ediliyor…" : "Anahtarları test et"}
+        </button>
+      </div>
+      {d && (
+        <div className="mt-3 space-y-1 text-xs">
+          <div className={d.gemini_test.ok ? "font-medium text-green-700" : "font-medium text-red-700"}>
+            Gemini: {d.gemini_test.ok ? "✔ " : "✖ "}
+            {d.gemini_test.message}
+            {d.gemini_test.status ? ` (HTTP ${d.gemini_test.status})` : ""}
+          </div>
+          <div className="text-gray-600">
+            GEMINI_API_KEY: {d.gemini_key.set ? `"${d.gemini_key.prefix}…" · ${d.gemini_key.length} karakter · ${d.gemini_key.looks_like}` : "TANIMLI DEĞİL"}
+            {d.gemini_key.had_whitespace_or_quotes && " · (boşluk/tırnak temizlendi)"}
+          </div>
+          <div className="text-gray-600">
+            SUPABASE_SERVICE_ROLE_KEY: {d.supabase_secret.set ? `"${d.supabase_secret.prefix}…" · ${d.supabase_secret.length} karakter · ${d.supabase_secret.looks_like}` : "TANIMLI DEĞİL"}
+          </div>
+          <div className="text-gray-400">
+            Ortam: {d.vercel_env} · deploy {d.deployment ?? "-"} · model {d.chat_model}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function AdminPanel() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -300,6 +349,8 @@ export default function AdminPanel() {
           <pre className="mt-3 max-h-56 overflow-auto rounded-lg bg-gray-900 p-3 text-xs text-gray-100">{log.join("\n")}</pre>
         )}
       </section>
+
+      <DiagnosticsSection />
 
       <ReportsSection />
 
