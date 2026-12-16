@@ -35,10 +35,10 @@ export default function AuthForm() {
           },
         });
         if (error) throw error;
-        if (!data.session) {
-          setInfo("Kayıt alındı! E-posta adresinize gelen doğrulama linkine tıklayıp giriş yapın.");
-          return;
-        }
+        // Kayıt başarılı → ana sayfaya yönlendir (doğrulama maili gerekiyorsa ana sayfada bilgi gösterilir).
+        router.push(data.session ? "/?kayit=ok" : "/?kayit=dogrula");
+        router.refresh();
+        return;
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;

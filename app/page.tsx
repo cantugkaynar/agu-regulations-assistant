@@ -2,10 +2,21 @@ import Link from "next/link";
 import { missingServerEnv } from "@/lib/config";
 import { SOURCES, displayUrl } from "@/lib/sources";
 
-export default function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ kayit?: string }> }) {
+  const { kayit } = await searchParams;
   const missing = missingServerEnv();
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-10">
+      {kayit === "ok" && (
+        <div className="mb-6 rounded-lg border border-green-300 bg-green-50 p-4 text-sm text-green-900">
+          ✅ Kaydınız tamamlandı ve giriş yaptınız. Hemen <Link href="/chat" className="font-medium underline">soru sormaya başlayabilirsiniz</Link>.
+        </div>
+      )}
+      {kayit === "dogrula" && (
+        <div className="mb-6 rounded-lg border border-green-300 bg-green-50 p-4 text-sm text-green-900">
+          ✅ Kaydınız alındı! E-posta adresinize gelen doğrulama linkine tıkladıktan sonra <Link href="/login" className="font-medium underline">giriş yapabilirsiniz</Link>.
+        </div>
+      )}
       {missing.length > 0 && (
         <div className="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
           <b>Kurulum eksik:</b> şu ortam değişkenleri tanımlı değil: {missing.join(", ")}. README&apos;deki adımları izleyin.
