@@ -50,7 +50,9 @@ export default function ChatApp() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadSessions();
   }, []);
-  useEffect(() => bottom.current?.scrollIntoView({ behavior: "smooth" }), [messages]);
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
 
   async function openSession(id: string) {
     setSidebar(false);

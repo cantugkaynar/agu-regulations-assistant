@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser, jsonError } from "@/lib/api";
 import { answerQuestion } from "@/lib/rag";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 export async function POST(req: Request) {
   const auth = await requireUser();
@@ -49,7 +49,9 @@ export async function POST(req: Request) {
     return jsonError(
       msg.includes("429")
         ? "Yapay zekâ servisinin ücretsiz kullanım limiti doldu, lütfen biraz sonra tekrar deneyin."
-        : "Cevap oluşturulurken bir hata oluştu: " + msg.slice(0, 200),
+        : /50[234]/.test(msg)
+          ? "Yapay zekâ servisi (Gemini) şu an yoğun ya da yanıt vermiyor. Lütfen birkaç saniye sonra tekrar deneyin."
+          : "Cevap oluşturulurken bir hata oluştu: " + msg.slice(0, 200),
       502,
     );
   }

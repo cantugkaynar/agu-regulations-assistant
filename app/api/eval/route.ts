@@ -3,7 +3,7 @@ import { requireAdmin, requireUser, jsonError } from "@/lib/api";
 import { TESTSET, evaluateItem } from "@/lib/eval";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /** Test seti + geçmiş değerlendirme sonuçları (giriş yapmış herkes görebilir). */
 export async function GET() {

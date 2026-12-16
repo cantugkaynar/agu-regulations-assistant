@@ -10,6 +10,11 @@ export const config = {
   geminiApiKey: process.env.GEMINI_API_KEY ?? "",
   chatModel: process.env.GEMINI_CHAT_MODEL || "gemini-3.5-flash-lite",
   judgeModel: process.env.GEMINI_JUDGE_MODEL || process.env.GEMINI_CHAT_MODEL || "gemini-3.5-flash-lite",
+  // Ana model yoğun/limitli olduğunda sırayla denenecek yedek modeller (virgülle)
+  fallbackModels: (process.env.GEMINI_FALLBACK_MODELS || "gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3-flash-preview")
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean),
   embeddingModel: process.env.GEMINI_EMBEDDING_MODEL || "gemini-embedding-001",
   embeddingDim: 768, // SQL şemasındaki vector(768) ile aynı olmalı
   matchCount: Number(process.env.RAG_MATCH_COUNT || 8),

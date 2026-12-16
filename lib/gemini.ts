@@ -8,25 +8,55 @@ type TaskType = "RETRIEVAL_DOCUMENT" | "RETRIEVAL_QUERY";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function callGemini(path: string, body: unknown, attempt = 0): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any
-  if (!config.geminiApiKey) throw new Error("GEMINI_API_KEY tanımlı değil (.env.local veya Vercel ortam değişkeni).");
-  const res = await fetch(`${BASE}/${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": config.geminiApiKey },
-    body: JSON.stringify(body),
-  });
-  if (res.ok) return res.json();
-
-  const text = await res.text();
-  // Ücretsiz katmanda dakikalık limit aşılırsa (429) veya geçici hata (5xx) olursa bekleyip tekrar dene.
-  if ((res.status === 429 || res.status >= 500) && attempt < 4) {
-    let waitMs = 2000 * 2 ** attempt;
-    const m = text.match(/"retryDelay":\s*"(\d+(?:\.\d+)?)s"/);
-    if (m) waitMs = Math.min(Math.ceil(Number(m[1]) * 1000) + 500, 60_000);
-    await sleep(waitMs);
-    return callGemini(path, body, attempt + 1);
+class GeminiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
   }
-  throw new Error(`Gemini API hatası ${res.status}: ${text.slice(0, 500)}`);
+}
+
+/**
+ * Gemini REST çağrısı. Geçici hatalarda (429/500/503) kısa beklemelerle tekrar dener.
+ * `maxAttempts` ve `deadline` ile toplam süre sınırlanır (Vercel zaman aşımına düşmemek için).
+ */
+async function callGemini(
+  path: string,
+  body: unknown,
+  opts: { maxAttempts?: number; deadline?: number } = {},
+): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  if (!config.geminiApiKey) throw new Error("GEMINI_API_KEY tanımlı değil (.env.local veya Vercel ortam değişkeni).");
+  const maxAttempts = opts.maxAttempts ?? 4;
+  const deadline = opts.deadline ?? Date.now() + 45_000;
+  for (let attempt = 0; ; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), Math.max(1000, deadline - Date.now()));
+    let res: Response;
+    try {
+      res = await fetch(`${BASE}/${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": config.geminiApiKey },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+    } catch (e) {
+      clearTimeout(timer);
+      throw new GeminiError(504, `Gemini isteği zaman aşımına uğradı (${e instanceof Error ? e.message : e})`);
+    }
+    clearTimeout(timer);
+    if (res.ok) return res.json();
+
+    const text = await res.text();
+    const retryable = res.status === 429 || res.status >= 500;
+    let waitMs = 1500 * 2 ** attempt;
+    const m = text.match(/"retryDelay":\s*"(\d+(?:\.\d+)?)s"/);
+    if (m) waitMs = Math.ceil(Number(m[1]) * 1000) + 300;
+    if (!retryable || attempt + 1 >= maxAttempts || Date.now() + waitMs > deadline - 3000) {
+      throw new GeminiError(res.status, `Gemini API hatası ${res.status}: ${text.slice(0, 300)}`);
+    }
+    await sleep(waitMs);
+  }
 }
 
 /** Metinleri vektöre çevirir (toplu, 100'erli gruplar halinde). */
@@ -65,12 +95,13 @@ export async function generateJSON<T>(opts: {
   model?: string;
   temperature?: number;
   history?: { role: "user" | "model"; text: string }[];
+  timeoutMs?: number;
 }): Promise<T> {
   const contents = [
     ...(opts.history ?? []).map((h) => ({ role: h.role, parts: [{ text: h.text }] })),
     { role: "user", parts: [{ text: opts.prompt }] },
   ];
-  const data = await callGemini(`models/${opts.model ?? config.chatModel}:generateContent`, {
+  const body = {
     systemInstruction: { parts: [{ text: opts.system }] },
     contents,
     generationConfig: {
@@ -78,7 +109,25 @@ export async function generateJSON<T>(opts: {
       responseMimeType: "application/json",
       responseSchema: opts.schema,
     },
-  });
+  };
+  // Model yoğunsa (503), limit dolduysa (429) veya bulunamadıysa (404) sıradaki modele geç.
+  const models = Array.from(new Set([opts.model ?? config.chatModel, ...config.fallbackModels]));
+  const deadline = Date.now() + (opts.timeoutMs ?? 50_000);
+  let data: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  let lastErr: unknown;
+  for (const model of models) {
+    if (Date.now() > deadline - 3000) break;
+    try {
+      data = await callGemini(`models/${model}:generateContent`, body, { maxAttempts: 2, deadline });
+      break;
+    } catch (e) {
+      lastErr = e;
+      const status = e instanceof GeminiError ? e.status : 0;
+      console.warn(`Gemini modeli ${model} başarısız (${status}), sıradaki deneniyor`);
+      if (![404, 429, 500, 502, 503, 504].includes(status)) throw e;
+    }
+  }
+  if (!data) throw lastErr ?? new Error("Gemini yanıt vermedi");
   const text: string =
     data.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
   if (!text) {
