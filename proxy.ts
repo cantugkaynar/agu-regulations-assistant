@@ -34,6 +34,13 @@ export async function proxy(request: NextRequest) {
     login.searchParams.set("next", path);
     return NextResponse.redirect(login);
   }
+  // Zaten giriş yapmış kullanıcı giriş sayfasına gelirse doğrudan sohbete gönder.
+  if (user && path === "/login") {
+    const chat = request.nextUrl.clone();
+    chat.pathname = "/chat";
+    chat.search = "";
+    return NextResponse.redirect(chat);
+  }
   return response;
 }
 

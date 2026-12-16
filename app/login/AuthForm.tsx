@@ -1,12 +1,11 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 
 export default function AuthForm() {
   const params = useSearchParams();
-  const router = useRouter();
   const [mode, setMode] = useState<"login" | "signup">(
     params.get("mode") === "signup" && !params.get("kayit") ? "signup" : "login",
   );
@@ -47,26 +46,21 @@ export default function AuthForm() {
         if (data.user && data.user.identities?.length === 0) {
           throw new Error("already registered");
         }
-        // Kayıt başarılı → "Kaydınız tamamlandı" mesajı göster, oturumu kapat ve giriş ekranına gönder.
-        const needsConfirm = !data.session;
-        if (data.session) await supabase.auth.signOut();
-        setInfo(
-          needsConfirm
-            ? "✅ Kaydınız tamamlandı! E-postanıza gelen doğrulama linkine tıklayın. Giriş ekranına yönlendiriliyorsunuz…"
-            : "✅ Kaydınız tamamlandı! Giriş ekranına yönlendiriliyorsunuz…",
-        );
-        setTimeout(() => {
-          // Tam sayfa yenileme: çıkış sonrası eski oturum önbelleği temizlensin.
-          // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-          window.location.href = `/login?kayit=${needsConfirm ? "dogrula" : "ok"}`;
-        }, 1500);
-        return;
+        if (!data.session) {
+          // Supabase'de "Confirm email" açıksa oturum açılmaz: önce maili doğrulamak gerekir.
+          setInfo("✅ Kaydınız tamamlandı! E-postanıza gelen doğrulama linkine tıklayın, ardından giriş yapabilirsiniz.");
+          setMode("login");
+          setLoading(false);
+          return;
+        }
+        setInfo("✅ Kaydınız tamamlandı! Sohbet ekranına yönlendiriliyorsunuz…");
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
       }
-      router.push(next);
-      router.refresh();
+      // Tam sayfa geçişi: başlık (giriş durumu) ve sayfa önbelleği her seferinde tazelenir.
+      window.location.assign(next.startsWith("/") && !next.startsWith("//") ? next : "/chat");
+      return;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setError(
@@ -78,7 +72,6 @@ export default function AuthForm() {
               ? "Bu e-posta ile zaten kayıt var, giriş yapın."
               : msg,
       );
-    } finally {
       setLoading(false);
     }
   }
