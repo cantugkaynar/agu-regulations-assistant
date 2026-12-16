@@ -1,0 +1,129 @@
+// Resmi AGÜ belgelerini indirir, metne çevirir, parçalar, vektöre çevirir ve Supabase'e yazar.
+// Hem `npm run ingest` script'i hem de /admin sayfasındaki buton bu dosyayı kullanır.
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { parse as parseHtml } from "node-html-parser";
+import { chunkByArticles, chunkFaq, chunkGeneric, cleanText, type Chunk } from "./chunking";
+import { embedTexts } from "./gemini";
+import { sourceUrl, displayUrl, type Source } from "./sources";
+
+export { SOURCES, sourceUrl, displayUrl, type Source } from "./sources";
+
+async function download(url: string): Promise<Response> {
+  const headers = { "User-Agent": "Mozilla/5.0 (AGU-Regulations-Assistant; student project)" };
+  let res = await fetch(url, { headers, redirect: "follow" });
+  if (res.status === 404) {
+    // Türkçe karakterli dosya adları sunucuda farklı Unicode biçiminde (NFC/NFD) olabilir.
+    const decoded = decodeURI(url);
+    for (const form of ["NFD", "NFC"] as const) {
+      const alt = encodeURI(decoded.normalize(form));
+      if (alt !== url) {
+        res = await fetch(alt, { headers, redirect: "follow" });
+        if (res.ok) break;
+      }
+    }
+  }
+  if (!res.ok) throw new Error(`İndirilemedi (${res.status}): ${url}`);
+  return res;
+}
+
+export async function pdfToText(data: Uint8Array): Promise<string> {
+  const { extractText, getDocumentProxy } = await import("unpdf");
+  const pdf = await getDocumentProxy(data);
+  const { text } = await extractText(pdf, { mergePages: false });
+  return (text as string[]).join("\n");
+}
+
+export function htmlToText(html: string): string {
+  const root = parseHtml(html, { blockTextElements: { script: false, style: false, noscript: false } });
+  root.querySelectorAll("script,style,noscript,nav,header,footer,form,iframe").forEach((n) => n.remove());
+  const main =
+    root.querySelector("main") ||
+    root.querySelector("article") ||
+    root.querySelector(".content") ||
+    root.querySelector("#content") ||
+    root.querySelector("body") ||
+    root;
+  // Blok elemanlarından sonra satır sonu ekle
+  main.querySelectorAll("p,div,li,h1,h2,h3,h4,h5,h6,tr,br,section").forEach((n) => {
+    n.insertAdjacentHTML("afterend", "\n");
+  });
+  return main.textContent.replace(/&nbsp;/g, " ");
+}
+
+export async function fetchSourceText(s: Source): Promise<string> {
+  const res = await download(sourceUrl(s));
+  if (s.format === "pdf") return pdfToText(new Uint8Array(await res.arrayBuffer()));
+  const body = await res.text();
+  return s.format === "html" ? htmlToText(body) : body;
+}
+
+export function chunkSource(s: Source, text: string): Chunk[] {
+  const clean = cleanText(text);
+  if (s.doc_type === "faq") return chunkFaq(clean);
+  if (s.doc_type === "calendar") return chunkGeneric(clean, 1200, 2);
+  return chunkByArticles(clean);
+}
+
+export type IngestResult = { slug: string; title: string; chunks: number; chars: number };
+
+/** Bir belgeyi baştan yükler (eski parçaları siler). */
+export async function ingestText(
+  admin: SupabaseClient,
+  s: Source,
+  text: string,
+  log: (m: string) => void = () => {},
+): Promise<IngestResult> {
+  const chunks = chunkSource(s, text).filter((c) => c.content.trim().length > 30);
+  if (!chunks.length) throw new Error(`${s.slug}: metin çıkarılamadı (PDF taranmış görsel olabilir).`);
+  log(`${s.slug}: ${chunks.length} parça, embedding hesaplanıyor...`);
+
+  // Embedding'e belge adı + madde bilgisini de ekle: arama isabeti artar.
+  const embedInputs = chunks.map(
+    (c) => `${s.title}${c.article ? ` — ${c.article}` : ""}${c.heading && c.heading !== c.article ? ` (${c.heading})` : ""}\n${c.content}`,
+  );
+  const vectors = await embedTexts(embedInputs, "RETRIEVAL_DOCUMENT");
+
+  const { data: doc, error: docErr } = await admin
+    .from("documents")
+    .upsert(
+      {
+        slug: s.slug,
+        title: s.title,
+        source_url: displayUrl(s) || null,
+        doc_type: s.doc_type,
+        language: s.language,
+        published_at: s.published_at ?? null,
+        char_count: text.length,
+        chunk_count: chunks.length,
+        ingested_at: new Date().toISOString(),
+      },
+      { onConflict: "slug" },
+    )
+    .select("id")
+    .single();
+  if (docErr) throw new Error(`documents yazılamadı: ${docErr.message}`);
+
+  const { error: delErr } = await admin.from("chunks").delete().eq("document_id", doc.id);
+  if (delErr) throw new Error(`eski parçalar silinemedi: ${delErr.message}`);
+
+  const rows = chunks.map((c, i) => ({
+    document_id: doc.id,
+    chunk_index: i,
+    article: c.article,
+    heading: c.heading,
+    content: c.content,
+    embedding: JSON.stringify(vectors[i]),
+  }));
+  for (let i = 0; i < rows.length; i += 200) {
+    const { error } = await admin.from("chunks").insert(rows.slice(i, i + 200));
+    if (error) throw new Error(`chunks yazılamadı: ${error.message}`);
+  }
+  log(`${s.slug}: tamam ✔`);
+  return { slug: s.slug, title: s.title, chunks: chunks.length, chars: text.length };
+}
+
+export async function ingestSource(admin: SupabaseClient, s: Source, log?: (m: string) => void) {
+  log?.(`${s.slug}: indiriliyor → ${displayUrl(s)}`);
+  const text = await fetchSourceText(s);
+  return ingestText(admin, s, text, log);
+}

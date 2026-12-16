@@ -1,0 +1,205 @@
+// RAG (Retrieval-Augmented Generation) çekirdeği:
+// 1) Güvenlik filtresi  2) Soru embedding  3) Hibrit arama (pgvector + tam metin)
+// 4) Gemini ile SADECE bulunan kaynaklardan cevap  5) Kaynak (belge + madde) eşleme  6) Uyarı metni
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { config, DISCLAIMER } from "./config";
+import { embedQuery, generateJSON } from "./gemini";
+import { checkGuardrails, detectLang } from "./guardrails";
+
+export type Citation = {
+  n: number;
+  doc_slug: string;
+  doc_title: string;
+  article: string | null;
+  heading: string | null;
+  source_url: string | null;
+  excerpt: string;
+};
+
+export type RetrievedChunk = {
+  id: number;
+  doc_slug: string;
+  doc_title: string;
+  source_url: string | null;
+  article: string | null;
+  heading: string | null;
+  content: string;
+  similarity: number;
+  score: number;
+};
+
+export type RagAnswer = {
+  answer: string; // uyarı metni dahil, ekranda gösterilecek nihai metin
+  status: "answered" | "refused";
+  refusal_category: string | null;
+  redirect_to: string | null;
+  citations: Citation[];
+  language: "tr" | "en";
+  retrieved: RetrievedChunk[];
+  latency_ms: number;
+};
+
+const SYSTEM_PROMPT = `You are "AGÜ Regulations Assistant", an information assistant for Abdullah Gül University (AGÜ, Kayseri) students.
+You answer routine questions about AGÜ academic regulations, the 2026–2027 academic calendar and student-affairs procedures
+(add/drop, withdrawal, attendance, graduation, grades/GPA (AGNO), exam objections, dates, double major, minor, exchange, exemptions, etc.).
+
+STRICT RULES
+1. Use ONLY the numbered SOURCES given in the user turn. Never use outside knowledge, never guess, never invent numbers, dates or article numbers.
+2. Every factual sentence must be supported by at least one source; put the source numbers you used in "cited_sources".
+   In the answer text, mention the document and article naturally, e.g. "(Lisans Yönetmeliği, MADDE 19)" or "(2026–2027 Academic Calendar)".
+3. Answer in the SAME LANGUAGE as the question (Turkish question → Turkish answer, English question → English answer).
+   Keep it short and clear: 2–6 sentences or a short bullet list.
+4. If a source is a later amendment ("Değişiklik") to a regulation and it changes an article, the amendment prevails; say so.
+5. REFUSE (status="refused") when:
+   - "not_found": the sources do not contain the answer (say clearly that it is not in the official documents you have);
+   - "personal": the user asks about their own/another person's record, grades, personal situation or a decision about a specific case
+     (you may state the general rule if it is in the sources, but say the final decision belongs to the advisor/office);
+   - "ambiguous": the question is too vague to answer reliably — ask them to clarify;
+   - "out_of_scope": the question is unrelated to AGÜ academic rules/calendar/student affairs (e.g. general chat, other universities, homework, medical/legal advice).
+   When refusing, set "redirect_to" to the relevant unit, e.g. "Öğrenci İşleri Daire Başkanlığı (ÖİDB)", "Akademik danışman",
+   "Bölüm başkanlığı", "Değişim Programları Ofisi / Uluslararası Ofis", "Yabancı Diller Yüksekokulu (YDYO)", "Sağlık, Kültür ve Spor Daire Başkanlığı".
+6. Do not add the disclaimer yourself; the system adds it. Never ask for or repeat personal data.`;
+
+const RESPONSE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    status: { type: "STRING", enum: ["answered", "refused"] },
+    answer: { type: "STRING", description: "Answer or polite refusal text, in the user's language." },
+    cited_sources: { type: "ARRAY", items: { type: "INTEGER" } },
+    refusal_category: {
+      type: "STRING",
+      enum: ["none", "not_found", "personal", "ambiguous", "out_of_scope"],
+    },
+    redirect_to: { type: "STRING" },
+  },
+  required: ["status", "answer", "cited_sources", "refusal_category"],
+};
+
+type ModelOut = {
+  status: "answered" | "refused";
+  answer: string;
+  cited_sources: number[];
+  refusal_category: string;
+  redirect_to?: string;
+};
+
+export function withDisclaimer(text: string, lang: "tr" | "en") {
+  const note = lang === "tr" ? `ℹ️ ${DISCLAIMER} (Bilgilendirme amaçlıdır — resmi yönetmelik esastır.)` : `ℹ️ ${DISCLAIMER}`;
+  return `${text.trim()}\n\n${note}`;
+}
+
+export async function retrieve(supabase: SupabaseClient, question: string): Promise<RetrievedChunk[]> {
+  const embedding = await embedQuery(question);
+  const { data, error } = await supabase.rpc("match_chunks", {
+    query_embedding: JSON.stringify(embedding),
+    query_text: question.replace(/[^\p{L}\p{N}\s]/gu, " "),
+    match_count: config.matchCount,
+  });
+  if (error) throw new Error("Arama hatası (match_chunks): " + error.message);
+  return (data ?? []) as RetrievedChunk[];
+}
+
+export async function answerQuestion(
+  supabase: SupabaseClient,
+  question: string,
+  history: { role: "user" | "assistant"; content: string }[] = [],
+): Promise<RagAnswer> {
+  const t0 = Date.now();
+  const lang = detectLang(question);
+  const base = { citations: [] as Citation[], language: lang, retrieved: [] as RetrievedChunk[] };
+
+  // 1) Kişisel veri filtresi
+  const guard = checkGuardrails(question);
+  if (!guard.ok) {
+    return {
+      ...base,
+      status: "refused",
+      refusal_category: guard.category,
+      redirect_to: "Öğrenci İşleri Daire Başkanlığı / Akademik danışman",
+      answer: withDisclaimer(lang === "tr" ? guard.message_tr : guard.message_en, lang),
+      latency_ms: Date.now() - t0,
+    };
+  }
+
+  // 2-3) Arama. Kısa takip sorularında ("peki baharda?") önceki soruyu da kullan.
+  const lastUser = [...history].reverse().find((h) => h.role === "user")?.content;
+  const searchText = question.length < 60 && lastUser ? `${lastUser}\n${question}` : question;
+  const retrieved = await retrieve(supabase, searchText);
+  const best = Math.max(0, ...retrieved.map((r) => r.similarity));
+
+  if (!retrieved.length || best < config.minSimilarity) {
+    const msg =
+      lang === "tr"
+        ? "Bu sorunun cevabını elimdeki resmi AGÜ belgelerinde (yönetmelik, akademik takvim, öğrenci işleri SSS ve yönergeler) bulamadım. Lütfen Öğrenci İşleri Daire Başkanlığı'na veya akademik danışmanınıza danışın."
+        : "I couldn't find the answer to this question in the official AGÜ documents I have (regulations, academic calendar, student affairs FAQ and directives). Please contact the Student Affairs Office or your academic advisor.";
+    return {
+      ...base,
+      retrieved,
+      status: "refused",
+      refusal_category: "not_found",
+      redirect_to: "Öğrenci İşleri Daire Başkanlığı",
+      answer: withDisclaimer(msg, lang),
+      latency_ms: Date.now() - t0,
+    };
+  }
+
+  // 4) Kaynakları numaralandırıp modele ver
+  const sourcesBlock = retrieved
+    .map(
+      (r, i) =>
+        `[${i + 1}] Document: ${r.doc_title}${r.article ? ` | ${r.article}` : ""}${r.heading && r.heading !== r.article ? ` (${r.heading})` : ""}\n${r.content}`,
+    )
+    .join("\n\n---\n\n");
+
+  const prompt = `SOURCES:\n\n${sourcesBlock}\n\n=====\nQUESTION (${lang === "tr" ? "Turkish" : "English"}): ${question}`;
+  const out = await generateJSON<ModelOut>({
+    system: SYSTEM_PROMPT,
+    prompt,
+    schema: RESPONSE_SCHEMA,
+    history: history.slice(-4).map((h) => ({ role: h.role === "assistant" ? "model" : "user", text: h.content.slice(0, 1500) })),
+  });
+
+  // 5) Kaynak eşleme (model sadece numara verir; belge/madde bilgisini veritabanından biz ekleriz)
+  const used = Array.from(new Set((out.cited_sources ?? []).filter((n) => n >= 1 && n <= retrieved.length)));
+  const citations: Citation[] = out.status === "answered"
+    ? used.map((n) => {
+        const r = retrieved[n - 1];
+        return {
+          n,
+          doc_slug: r.doc_slug,
+          doc_title: r.doc_title,
+          article: r.article,
+          heading: r.heading,
+          source_url: r.source_url,
+          excerpt: r.content.slice(0, 400),
+        };
+      })
+    : [];
+
+  // Cevap verdi ama hiç kaynak göstermediyse güvenli tarafta kal: halüsinasyon riskini azalt.
+  let status = out.status;
+  let answer = out.answer;
+  let category = out.status === "refused" ? out.refusal_category : null;
+  if (status === "answered" && citations.length === 0) {
+    status = "refused";
+    category = "not_found";
+    answer =
+      lang === "tr"
+        ? "Bu soruya resmi belgelerden kaynak gösterebileceğim bir cevap bulamadım. Lütfen Öğrenci İşleri Daire Başkanlığı'na veya akademik danışmanınıza danışın."
+        : "I couldn't find an answer I can cite from the official documents. Please contact the Student Affairs Office or your academic advisor.";
+  }
+  if (status === "refused" && out.redirect_to && !answer.includes(out.redirect_to)) {
+    answer += lang === "tr" ? `\n\n➡️ Yönlendirme: ${out.redirect_to}` : `\n\n➡️ Please contact: ${out.redirect_to}`;
+  }
+
+  return {
+    status,
+    answer: withDisclaimer(answer, lang),
+    refusal_category: category === "none" ? null : category,
+    redirect_to: out.redirect_to || null,
+    citations,
+    language: lang,
+    retrieved,
+    latency_ms: Date.now() - t0,
+  };
+}

@@ -1,0 +1,30 @@
+import { NextResponse } from "next/server";
+import { requireAdmin, jsonError } from "@/lib/api";
+import { SOURCES, ingestSource } from "@/lib/ingest";
+import { createSupabaseAdmin } from "@/lib/supabase/admin";
+
+export const maxDuration = 300;
+
+/** Bir resmi belgeyi kaynağından indirip yükler: { slug } */
+export async function POST(req: Request) {
+  const auth = await requireAdmin();
+  if ("error" in auth) return auth.error;
+  const { slug } = await req.json().catch(() => ({}));
+  const source = SOURCES.find((s) => s.slug === slug);
+  if (!source) return jsonError("Bilinmeyen belge: " + slug, 404);
+  const logs: string[] = [];
+  try {
+    const result = await ingestSource(createSupabaseAdmin(), source, (m) => logs.push(m));
+    return NextResponse.json({ ok: true, result, logs });
+  } catch (e) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: e instanceof Error ? e.message : String(e),
+        hint: "Sunucu siteye erişemiyorsa PDF'i indirip aşağıdaki 'PDF yükle' bölümünden yükleyin.",
+        logs,
+      },
+      { status: 502 },
+    );
+  }
+}
