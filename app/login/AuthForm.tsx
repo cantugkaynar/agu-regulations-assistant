@@ -7,13 +7,21 @@ import { createSupabaseBrowser } from "@/lib/supabase/client";
 export default function AuthForm() {
   const params = useSearchParams();
   const router = useRouter();
-  const [mode, setMode] = useState<"login" | "signup">(params.get("mode") === "signup" ? "signup" : "login");
+  const [mode, setMode] = useState<"login" | "signup">(
+    params.get("mode") === "signup" && !params.get("kayit") ? "signup" : "login",
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [kvkk, setKvkk] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(params.get("error") ? "E-posta doğrulaması başarısız oldu, tekrar deneyin." : null);
-  const [info, setInfo] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(
+    params.get("kayit") === "ok"
+      ? "✅ Kaydınız tamamlandı. Şimdi e-posta ve şifrenizle giriş yapabilirsiniz."
+      : params.get("kayit") === "dogrula"
+        ? "✅ Kaydınız tamamlandı. E-postanızdaki doğrulama linkine tıkladıktan sonra giriş yapabilirsiniz."
+        : null,
+  );
   const next = params.get("next") || "/chat";
 
   async function submit(e: React.FormEvent) {
@@ -35,9 +43,23 @@ export default function AuthForm() {
           },
         });
         if (error) throw error;
-        // Kayıt başarılı → ana sayfaya yönlendir (doğrulama maili gerekiyorsa ana sayfada bilgi gösterilir).
-        router.push(data.session ? "/?kayit=ok" : "/?kayit=dogrula");
-        router.refresh();
+        // Supabase, zaten kayıtlı bir e-posta için hata yerine boş "identities" döndürür.
+        if (data.user && data.user.identities?.length === 0) {
+          throw new Error("already registered");
+        }
+        // Kayıt başarılı → "Kaydınız tamamlandı" mesajı göster, oturumu kapat ve giriş ekranına gönder.
+        const needsConfirm = !data.session;
+        if (data.session) await supabase.auth.signOut();
+        setInfo(
+          needsConfirm
+            ? "✅ Kaydınız tamamlandı! E-postanıza gelen doğrulama linkine tıklayın. Giriş ekranına yönlendiriliyorsunuz…"
+            : "✅ Kaydınız tamamlandı! Giriş ekranına yönlendiriliyorsunuz…",
+        );
+        setTimeout(() => {
+          // Tam sayfa yenileme: çıkış sonrası eski oturum önbelleği temizlensin.
+          // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+          window.location.href = `/login?kayit=${needsConfirm ? "dogrula" : "ok"}`;
+        }, 1500);
         return;
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
