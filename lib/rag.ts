@@ -8,6 +8,7 @@ import { checkGuardrails, detectLang } from "./guardrails";
 
 export type Citation = {
   n: number;
+  chunk_id?: number;
   doc_slug: string;
   doc_title: string;
   article: string | null;
@@ -166,6 +167,7 @@ export async function answerQuestion(
         const r = retrieved[n - 1];
         return {
           n,
+          chunk_id: r.id,
           doc_slug: r.doc_slug,
           doc_title: r.doc_title,
           article: r.article,

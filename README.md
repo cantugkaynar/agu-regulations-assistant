@@ -76,6 +76,7 @@ Hoca "kayıt olduğum mail nerede, veritabanı nerede?" diye sorarsa:
 | Sohbet oturumları | `public.chat_sessions` | **Table Editor → chat_sessions** |
 | Tüm sorular ve cevaplar (kaynaklarıyla) | `public.messages` (`citations` JSON sütunu) | **Table Editor → messages** |
 | 👍/👎 geri bildirim | `public.feedback` | **Table Editor → feedback** |
+| 🚩 "Yanlış cevap bildir" raporları (HITL) | `public.answer_reports` | **Table Editor → answer_reports** veya sitede **/admin** |
 | Resmi belgeler | `public.documents` | **Table Editor → documents** |
 | Belge parçaları ve vektörleri | `public.chunks` (`embedding vector(768)`) | **Table Editor → chunks** |
 | Değerlendirme sonuçları | `public.eval_runs` | **Table Editor → eval_runs** |
@@ -94,10 +95,12 @@ Hepsi ücretsiz. Toplam ~20 dakika.
 1. [supabase.com](https://supabase.com) → projeni aç.
 2. Sol menü **SQL Editor → New query**.
 3. Bu repodaki `supabase/migrations/0001_init.sql` dosyasının **tamamını** kopyala, yapıştır, **Run**. "Success. No rows returned" görmelisin.
-4. **Table Editor**'da `profiles, documents, chunks, chat_sessions, messages, feedback, eval_runs` tablolarını görmelisin.
+4. Yeni bir query aç ve `supabase/migrations/0002_improvements.sql` dosyasını aynı şekilde çalıştır (hata raporları, 30 gün saklama görevi).
+5. **Table Editor**'da `profiles, documents, chunks, chat_sessions, messages, feedback, eval_runs, answer_reports` tablolarını görmelisin. Otomatik silme görevi **Integrations → Cron** altında `purge-old-chats` adıyla görünür.
 
 ### Adım 2 — Supabase Auth ayarları
 1. **Authentication → Sign In / Providers → Email**: açık olsun.
+   - **Authentication → Policies (Password)**: Minimum length **8**, "Lowercase, uppercase letters and digits" veya "letters and digits" seç (sitedeki kuralla aynı olsun).
    - Demo için **"Confirm email" seçeneğini kapat** (ücretsiz planda doğrulama maili saatte birkaç adetle sınırlı). Açık bırakırsan kullanıcı maildeki linke tıklamalı.
 2. Vercel'e deploy ettikten sonra (Adım 5) **Authentication → URL Configuration**:
    - **Site URL**: `https://<senin-projen>.vercel.app`
@@ -112,6 +115,8 @@ Hepsi ücretsiz. Toplam ~20 dakika.
 | `GEMINI_API_KEY` | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) → Create API key | **EVET** |
 | `ADMIN_EMAILS` | Yönetici olacak e-posta(lar), virgülle: `ali@x.com,ayse@y.com` | Hayır |
 | `GEMINI_CHAT_MODEL` (isteğe bağlı) | Varsayılan `gemini-3.5-flash-lite` | Hayır |
+| `GEMINI_FALLBACK_MODELS` (isteğe bağlı) | Ana model yoğunsa denenecek modeller | Hayır |
+| `DAILY_QUESTION_LIMIT` (isteğe bağlı) | Kişi başı 24 saatte soru sınırı, varsayılan 30 | Hayır |
 
 ### Adım 4 — Vercel'e deploy et
 1. [vercel.com](https://vercel.com) → GitHub ile giriş yap → **Add New… → Project**.
@@ -182,7 +187,14 @@ Proje gereği test seti **manuel doğrulanmış** olmalı. Her sorunun `expected
 - **Uyarı:** Her cevabın sonuna "Informational only — the official regulation prevails." eklenir (veritabanına da bu şekilde kaydedilir).
 - **KVKK aydınlatma metni** `/kvkk` sayfasında; kayıt sırasında onay zorunlu ve onay zamanı `profiles.kvkk_accepted_at`'e yazılır.
 - **RLS:** kullanıcılar sadece kendi sohbetlerini görür/siler. Gizli anahtarlar sadece sunucuda kullanılır, tarayıcıya gönderilmez.
-- **HITL:** Asistan karar vermez; nihai karar her zaman danışman/ilgili birimdedir. Kullanıcı geri bildirimleri (👍/👎) ekip tarafından incelenebilir.
+- **Kişisel veri tarayıcıda da engellenir:** öğrenci no / T.C. no / telefon / e-posta yazılırsa mesaj hiç gönderilmez, yazarken uyarı çıkar; sunucuya ulaşsa bile ham haliyle kaydedilmez.
+- **Günlük soru limiti:** kişi başı 24 saatte 30 soru (`DAILY_QUESTION_LIMIT`) — spam ve ücretsiz API kotası koruması.
+- **Şifre kuralı:** en az 8 karakter, harf + rakam.
+- **Tıklanabilir kaynak:** madde etiketine tıklayınca asistanın kullandığı resmi metin açılır.
+- **Saklama süresi:** sohbetler son mesajdan 30 gün sonra `pg_cron` ile otomatik silinir (`purge_old_chats`).
+- **Silme hakkı:** `/hesap` sayfasından sohbet geçmişi veya hesap + tüm veriler (auth.users dahil) tek tıkla silinir.
+- **HITL:** Asistan karar vermez; nihai karar her zaman danışman/ilgili birimdedir. 👍/👎 ve **🚩 Yanlış cevap bildir** raporları `/admin` sayfasında ekip tarafından incelenip "incelendi / düzeltildi / reddedildi" olarak işaretlenir.
+- **Şeffaflık:** `/hakkinda` sayfası kullanılan belgeleri, son güncelleme tarihini, sınırlamaları, modelleri ve yapay zekâ kullanım beyanını gösterir.
 
 ---
 
@@ -225,6 +237,8 @@ app/
   admin/                 Yönetim: belge yükleme, kullanıcılar, istatistik
   eval/                  Değerlendirme paneli
   kvkk/                  KVKK aydınlatma metni
+  hakkinda/              Hakkında ve sınırlamalar, AI-use beyanı
+  hesap/                 Hesabım: verilerimi gör / sil
   api/chat               RAG sohbet API'si
   api/sessions           Sohbet geçmişi
   api/admin/*            Belge yükleme, istatistik

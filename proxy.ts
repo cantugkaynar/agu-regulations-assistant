@@ -2,7 +2,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PROTECTED = ["/chat", "/admin", "/eval"];
+const PROTECTED = ["/chat", "/admin", "/eval", "/hesap"];
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });

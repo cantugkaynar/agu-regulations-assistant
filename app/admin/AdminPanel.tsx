@@ -9,6 +9,135 @@ type Stats = {
   errors: string[];
 };
 
+type Report = {
+  id: string;
+  question: string | null;
+  answer: string | null;
+  citations: { doc_title: string; article: string | null }[];
+  reason: string;
+  comment: string | null;
+  status: "open" | "reviewed" | "fixed" | "rejected";
+  reviewer_note: string | null;
+  created_at: string;
+};
+
+const REASON_LABELS: Record<string, string> = {
+  wrong_info: "Bilgi yanlış",
+  wrong_source: "Kaynak yanlış",
+  outdated: "Güncel değil",
+  should_answer: "Cevap vermeliydi",
+  should_refuse: "Reddetmeliydi",
+  other: "Diğer",
+};
+const STATUS_LABELS: Record<Report["status"], string> = {
+  open: "🟡 Açık",
+  reviewed: "🔵 İncelendi",
+  fixed: "🟢 Düzeltildi",
+  rejected: "⚪ Reddedildi",
+};
+
+function ReportsSection() {
+  const [reports, setReports] = useState<Report[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<"open" | "all">("open");
+
+  async function load() {
+    const r = await fetch("/api/admin/reports");
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return setError(d.error ?? "Raporlar alınamadı");
+    setReports(d.reports);
+  }
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+  }, []);
+
+  async function update(id: string, status: Report["status"], reviewer_note: string | null) {
+    await fetch("/api/admin/reports", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, status, reviewer_note }),
+    });
+    load();
+  }
+
+  const shown = (reports ?? []).filter((r) => filter === "all" || r.status === "open");
+  const openCount = (reports ?? []).filter((r) => r.status === "open").length;
+
+  return (
+    <section className="rounded-xl border border-gray-200 bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">
+          🚩 Yanlış cevap raporları (insan incelemesi){" "}
+          {openCount > 0 && <span className="ml-1 rounded-full bg-agu px-2 py-0.5 text-xs text-white">{openCount} açık</span>}
+        </h2>
+        <div className="flex gap-1 text-xs">
+          {(["open", "all"] as const).map((f) => (
+            <button
+              key={f}
+              onClick={() => setFilter(f)}
+              className={`rounded-md px-2 py-1 ${filter === f ? "bg-gray-800 text-white" : "border border-gray-300"}`}
+            >
+              {f === "open" ? "Açık olanlar" : "Tümü"}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="mt-1 text-xs text-gray-500">
+        Kullanıcıların bildirdiği cevaplar burada incelenir. Hatalı bulunanlar belge/test seti güncellenerek düzeltilir.
+      </p>
+      {error && <div className="mt-2 rounded bg-amber-50 p-2 text-sm text-amber-800">{error}</div>}
+      {reports && !shown.length && <div className="mt-3 text-sm text-gray-400">Gösterilecek rapor yok.</div>}
+      <div className="mt-3 space-y-3">
+        {shown.map((r) => (
+          <ReportCard key={r.id} r={r} onUpdate={update} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function ReportCard({ r, onUpdate }: { r: Report; onUpdate: (id: string, s: Report["status"], n: string | null) => void }) {
+  const [note, setNote] = useState(r.reviewer_note ?? "");
+  return (
+    <div className="rounded-lg border border-gray-200 p-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
+        <span>
+          {STATUS_LABELS[r.status]} · <b>{REASON_LABELS[r.reason] ?? r.reason}</b> · {new Date(r.created_at).toLocaleString("tr-TR")}
+        </span>
+      </div>
+      {r.question && <div className="mt-2"><b>Soru:</b> {r.question}</div>}
+      <details className="mt-1">
+        <summary className="cursor-pointer text-gray-600">Cevabı göster</summary>
+        <div className="mt-1 whitespace-pre-wrap rounded bg-gray-50 p-2 text-xs">{r.answer}</div>
+        {!!r.citations?.length && (
+          <div className="mt-1 text-xs text-gray-500">
+            Kaynaklar: {r.citations.map((c) => `${c.doc_title}${c.article ? " " + c.article : ""}`).join(", ")}
+          </div>
+        )}
+      </details>
+      {r.comment && <div className="mt-1 text-gray-700"><b>Kullanıcı notu:</b> {r.comment}</div>}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <input
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="İnceleme notu (ör. 'Takvim PDF'i güncellendi')"
+          className="min-w-48 flex-1 rounded border border-gray-300 px-2 py-1 text-xs"
+        />
+        {(["reviewed", "fixed", "rejected", "open"] as const).map((s) => (
+          <button
+            key={s}
+            onClick={() => onUpdate(r.id, s, note || null)}
+            className={`rounded border px-2 py-1 text-xs ${r.status === s ? "border-gray-800 bg-gray-800 text-white" : "border-gray-300 hover:bg-gray-50"}`}
+          >
+            {STATUS_LABELS[s]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function AdminPanel() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -171,6 +300,8 @@ export default function AdminPanel() {
           <pre className="mt-3 max-h-56 overflow-auto rounded-lg bg-gray-900 p-3 text-xs text-gray-100">{log.join("\n")}</pre>
         )}
       </section>
+
+      <ReportsSection />
 
       <section className="rounded-xl border border-gray-200 bg-white p-4">
         <h2 className="font-semibold">Kayıtlı kullanıcılar</h2>

@@ -4,6 +4,14 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 
+/** Kayıt şifre kuralı: en az 8 karakter, en az bir harf ve bir rakam. */
+function checkPassword(pw: string): string | null {
+  if (pw.length < 8) return "Şifre en az 8 karakter olmalı.";
+  if (!/\p{L}/u.test(pw)) return "Şifre en az bir harf içermeli.";
+  if (!/\d/.test(pw)) return "Şifre en az bir rakam içermeli.";
+  return null;
+}
+
 export default function AuthForm() {
   const params = useSearchParams();
   const [mode, setMode] = useState<"login" | "signup">(
@@ -28,7 +36,12 @@ export default function AuthForm() {
     setError(null);
     setInfo(null);
     if (mode === "signup" && !kvkk) return setError("Devam etmek için KVKK aydınlatma metnini onaylamalısınız.");
-    if (password.length < 6) return setError("Şifre en az 6 karakter olmalı.");
+    if (mode === "signup") {
+      const pwError = checkPassword(password);
+      if (pwError) return setError(pwError);
+    } else if (password.length < 6) {
+      return setError("Şifre en az 6 karakter olmalı.");
+    }
     setLoading(true);
     const supabase = createSupabaseBrowser();
     try {
@@ -110,8 +123,21 @@ export default function AuthForm() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             className="w-full rounded-lg border border-gray-300 px-3 py-2 outline-none focus:border-agu"
-            placeholder="En az 6 karakter"
+            placeholder={mode === "signup" ? "En az 8 karakter, harf ve rakam" : "Şifreniz"}
           />
+          {mode === "signup" && (
+            <ul className="mt-1.5 space-y-0.5 text-xs">
+              {[
+                ["En az 8 karakter", password.length >= 8],
+                ["En az bir harf", /\p{L}/u.test(password)],
+                ["En az bir rakam", /\d/.test(password)],
+              ].map(([label, ok]) => (
+                <li key={label as string} className={ok ? "text-green-600" : "text-gray-400"}>
+                  {ok ? "✔" : "○"} {label}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
         {mode === "signup" && (
           <label className="flex items-start gap-2 text-sm text-gray-700">

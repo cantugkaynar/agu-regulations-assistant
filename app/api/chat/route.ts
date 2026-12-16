@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireUser, jsonError } from "@/lib/api";
 import { answerQuestion } from "@/lib/rag";
+import { config } from "@/lib/config";
+import { checkGuardrails } from "@/lib/guardrails";
 
 export const maxDuration = 120;
 
@@ -15,11 +17,33 @@ export async function POST(req: Request) {
   if (!message) return jsonError("Mesaj boş olamaz.");
   if (message.length > 1500) return jsonError("Mesaj çok uzun (en fazla 1500 karakter).");
 
+  // Günlük soru limiti (spam ve ücretsiz API kotası koruması)
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { count: usedToday } = await supabase
+    .from("messages")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", user.id)
+    .eq("role", "user")
+    .gte("created_at", since);
+  if ((usedToday ?? 0) >= config.dailyQuestionLimit) {
+    return jsonError(
+      `Günlük soru limitine ulaştınız (24 saatte ${config.dailyQuestionLimit} soru). Lütfen daha sonra tekrar deneyin.`,
+      429,
+    );
+  }
+
+  // Kişisel veri içeren mesaj veritabanına ham haliyle KAYDEDİLMEZ (KVKK).
+  const guard = checkGuardrails(message);
+  const storedMessage =
+    !guard.ok && guard.category === "personal_data"
+      ? "[Kişisel veri içerdiği için mesaj kaydedilmedi]"
+      : message;
+
   // Oturum yoksa oluştur
   if (!sessionId) {
     const { data, error } = await supabase
       .from("chat_sessions")
-      .insert({ user_id: user.id, title: message.slice(0, 60) })
+      .insert({ user_id: user.id, title: storedMessage.slice(0, 60) })
       .select("id")
       .single();
     if (error) return jsonError("Sohbet oluşturulamadı: " + error.message, 500);
@@ -37,7 +61,7 @@ export async function POST(req: Request) {
 
   const { error: userMsgErr } = await supabase
     .from("messages")
-    .insert({ session_id: sessionId, user_id: user.id, role: "user", content: message });
+    .insert({ session_id: sessionId, user_id: user.id, role: "user", content: storedMessage });
   if (userMsgErr) return jsonError("Mesaj kaydedilemedi: " + userMsgErr.message, 500);
 
   let result;
@@ -74,5 +98,9 @@ export async function POST(req: Request) {
 
   await supabase.from("chat_sessions").update({ updated_at: new Date().toISOString() }).eq("id", sessionId);
 
-  return NextResponse.json({ session_id: sessionId, message: saved });
+  return NextResponse.json({
+    session_id: sessionId,
+    message: saved,
+    remaining_today: Math.max(0, config.dailyQuestionLimit - (usedToday ?? 0) - 1),
+  });
 }

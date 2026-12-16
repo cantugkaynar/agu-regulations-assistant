@@ -8,6 +8,11 @@ export async function GET() {
   const auth = await requireAdmin();
   if ("error" in auth) return auth.error;
   const admin = createSupabaseAdmin();
+  // Yedek temizlik: pg_cron çalışmasa bile 30 günden eski sohbetler panel açıldığında silinir.
+  await admin.rpc("purge_old_chats", { retention_days: 30 }).then(
+    () => undefined,
+    () => undefined,
+  );
 
   const [docs, profiles, sessions, messages, feedback] = await Promise.all([
     admin.from("documents").select("slug, title, doc_type, language, chunk_count, char_count, ingested_at, source_url"),

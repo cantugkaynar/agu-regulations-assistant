@@ -21,19 +21,21 @@ export default async function Header() {
           <span className="grid h-8 w-8 place-items-center rounded-md bg-agu text-sm font-bold text-white">AGÜ</span>
           <span className="hidden sm:inline">Regulations Assistant</span>
         </Link>
-        <nav className="flex items-center gap-3 text-sm">
+        <nav className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-sm">
           {email ? (
             <>
               <Link href="/chat" className="hover:text-agu">Sohbet</Link>
               <Link href="/eval" className="hover:text-agu">Değerlendirme</Link>
               {admin && <Link href="/admin" className="hover:text-agu">Yönetim</Link>}
-              <span className="hidden text-gray-500 md:inline">{email}</span>
+              <Link href="/hakkinda" className="hidden hover:text-agu sm:inline">Hakkında</Link>
+              <Link href="/hesap" className="hover:text-agu" title={email}>Hesabım</Link>
               <form action="/auth/signout" method="post">
                 <button className="rounded-md border border-gray-300 px-3 py-1 hover:bg-gray-50">Çıkış</button>
               </form>
             </>
           ) : (
             <>
+              <Link href="/hakkinda" className="hover:text-agu">Hakkında</Link>
               <Link href="/kvkk" className="hover:text-agu">KVKK</Link>
               <Link href="/login" className="rounded-md bg-agu px-3 py-1.5 font-medium text-white hover:bg-agu-dark">
                 Giriş / Kayıt

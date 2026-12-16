@@ -1,9 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Markdown from "@/components/Markdown";
+import { checkGuardrails } from "@/lib/guardrails";
 
 type Citation = {
   n: number;
+  chunk_id?: number;
   doc_slug: string;
   doc_title: string;
   article: string | null;
@@ -21,12 +23,36 @@ type Msg = {
   pending?: boolean;
 };
 type Session = { id: string; title: string; updated_at: string };
+type SourceView = {
+  title: string;
+  article: string | null;
+  heading: string | null;
+  content: string;
+  source_url: string | null;
+  published_at?: string | null;
+  loading?: boolean;
+  note?: string;
+};
+
+const REPORT_REASONS: [string, string][] = [
+  ["wrong_info", "Bilgi yanlış"],
+  ["wrong_source", "Kaynak / madde yanlış"],
+  ["outdated", "Güncel değil"],
+  ["should_answer", "Cevap vermesi gerekirdi"],
+  ["should_refuse", "Cevap vermemesi gerekirdi"],
+  ["other", "Diğer"],
+];
+
+const PII_WARNING =
+  "⚠️ Mesajında kişisel veri var gibi görünüyor (öğrenci no, T.C. kimlik no, telefon, e-posta, IBAN). KVKK gereği mesaj gönderilmedi. Lütfen kişisel bilgileri çıkarıp tekrar yaz.";
 
 const SUGGESTIONS = [
   "Sınav notuma itiraz etmek için ne kadar sürem var?",
   "Mezun olmak için kaç AKTS ve hangi ortalama gerekiyor?",
   "2026-2027 güz dönemi ekle-sil tarihleri ne zaman?",
   "Dersten çekilme hakkım kaç ders için geçerli?",
+  "Sağlık raporumu kaç gün içinde teslim etmeliyim?",
+  "Çift anadala başvurmak için ortalama kaç olmalı?",
   "How is the GPA calculated?",
   "When do Spring 2027 classes start?",
 ];
@@ -41,6 +67,13 @@ export default function ChatApp() {
   const [sidebar, setSidebar] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
   const tmpCounter = useRef(0);
+  const [source, setSource] = useState<SourceView | null>(null);
+  const [reportFor, setReportFor] = useState<string | null>(null);
+  const [reported, setReported] = useState<Record<string, boolean>>({});
+  const [voted, setVoted] = useState<Record<string, 1 | -1>>({});
+  const [remaining, setRemaining] = useState<number | null>(null);
+  const liveGuard = input.trim().length > 5 ? checkGuardrails(input) : null;
+  const piiLive = !!liveGuard && !liveGuard.ok && liveGuard.category === "personal_data";
 
   async function loadSessions() {
     const r = await fetch("/api/sessions");
@@ -79,6 +112,12 @@ export default function ChatApp() {
   async function send(text?: string) {
     const q = (text ?? input).trim();
     if (!q || busy) return;
+    // Kişisel veri içeren mesaj tarayıcıdan hiç gönderilmez (KVKK).
+    const g = checkGuardrails(q);
+    if (!g.ok && g.category === "personal_data") {
+      setError(PII_WARNING);
+      return;
+    }
     setInput("");
     setError(null);
     setBusy(true);
@@ -102,6 +141,7 @@ export default function ChatApp() {
         loadSessions();
       }
       setMessages((m) => m.map((x) => (x.id === tempId ? data.message : x)));
+      if (typeof data.remaining_today === "number") setRemaining(data.remaining_today);
     } catch (e) {
       setMessages((m) => m.filter((x) => x.id !== tempId));
       setError(e instanceof Error ? e.message : String(e));
@@ -110,7 +150,53 @@ export default function ChatApp() {
     }
   }
 
+  async function openSource(c: Citation) {
+    const base = {
+      title: c.doc_title,
+      article: c.article,
+      heading: c.heading,
+      source_url: c.source_url,
+    };
+    if (!c.chunk_id) {
+      setSource({ ...base, content: c.excerpt, note: "Kısa alıntı gösteriliyor." });
+      return;
+    }
+    setSource({ ...base, content: "", loading: true });
+    const r = await fetch(`/api/chunks/${c.chunk_id}`);
+    const d = await r.json().catch(() => null);
+    if (!r.ok || !d) {
+      setSource({ ...base, content: c.excerpt, note: d?.error ?? "Tam metin alınamadı, kısa alıntı gösteriliyor." });
+      return;
+    }
+    setSource({
+      ...base,
+      content: d.content,
+      article: d.article,
+      heading: d.heading,
+      source_url: d.document?.source_url ?? c.source_url,
+      published_at: d.document?.published_at,
+    });
+  }
+
+  async function sendReport(e: React.FormEvent<HTMLFormElement>, messageId: string) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const r = await fetch("/api/report", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message_id: messageId, reason: f.get("reason"), comment: f.get("comment") }),
+    });
+    if (r.ok) {
+      setReported((x) => ({ ...x, [messageId]: true }));
+      setReportFor(null);
+    } else {
+      const d = await r.json().catch(() => ({}));
+      setError(d.error ?? "Rapor gönderilemedi");
+    }
+  }
+
   async function feedback(id: string, rating: 1 | -1) {
+    setVoted((v) => ({ ...v, [id]: rating }));
     await fetch("/api/feedback", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -210,30 +296,73 @@ export default function ChatApp() {
                           <div className="mb-1 text-xs font-medium text-gray-500">Kaynaklar</div>
                           <div className="flex flex-wrap gap-1.5">
                             {m.citations.map((c) => (
-                              <details key={c.n} className="group">
-                                <summary className="cursor-pointer list-none rounded-md bg-red-50 px-2 py-0.5 text-xs text-agu hover:bg-red-100">
-                                  📄 {c.doc_title}
-                                  {c.article ? ` · ${c.article}` : ""}
-                                </summary>
-                                <div className="mt-1 max-w-md rounded-md border border-gray-200 bg-white p-2 text-xs text-gray-600">
-                                  {c.heading && <div className="font-medium">{c.heading}</div>}
-                                  <div className="whitespace-pre-wrap">{c.excerpt}…</div>
-                                  {c.source_url && (
-                                    <a href={c.source_url} target="_blank" rel="noreferrer" className="mt-1 inline-block text-agu underline">
-                                      Resmi belgeyi aç ↗
-                                    </a>
-                                  )}
-                                </div>
-                              </details>
+                              <button
+                                key={c.n}
+                                onClick={() => openSource(c)}
+                                className="rounded-md bg-red-50 px-2 py-0.5 text-left text-xs text-agu hover:bg-red-100"
+                                title="Madde metnini aç"
+                              >
+                                📄 {c.doc_title}
+                                {c.article ? ` · ${c.article}` : ""} ↗
+                              </button>
                             ))}
                           </div>
                         </div>
                       )}
                       {!m.id.startsWith("tmp") && (
-                        <div className="mt-2 flex gap-2 text-xs text-gray-400">
-                          <button onClick={() => feedback(m.id, 1)} className="hover:text-green-600" title="Faydalı">👍</button>
-                          <button onClick={() => feedback(m.id, -1)} className="hover:text-red-600" title="Hatalı">👎</button>
+                        <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-gray-400">
+                          <button
+                            onClick={() => feedback(m.id, 1)}
+                            className={voted[m.id] === 1 ? "text-green-600" : "hover:text-green-600"}
+                            title="Faydalı"
+                          >
+                            👍
+                          </button>
+                          <button
+                            onClick={() => feedback(m.id, -1)}
+                            className={voted[m.id] === -1 ? "text-red-600" : "hover:text-red-600"}
+                            title="Faydalı değil"
+                          >
+                            👎
+                          </button>
+                          {reported[m.id] ? (
+                            <span className="text-green-600">✔ Bildirildi, ekip inceleyecek</span>
+                          ) : (
+                            <button
+                              onClick={() => setReportFor(reportFor === m.id ? null : m.id)}
+                              className="hover:text-agu"
+                            >
+                              🚩 Yanlış cevap bildir
+                            </button>
+                          )}
                         </div>
+                      )}
+                      {reportFor === m.id && (
+                        <form
+                          onSubmit={(e) => sendReport(e, m.id)}
+                          className="mt-2 space-y-2 rounded-lg border border-gray-200 bg-white p-2 text-xs"
+                        >
+                          <div className="font-medium text-gray-700">Bu cevapta ne yanlış?</div>
+                          <select name="reason" className="w-full rounded border border-gray-300 px-2 py-1" defaultValue="wrong_info">
+                            {REPORT_REASONS.map(([v, l]) => (
+                              <option key={v} value={v}>{l}</option>
+                            ))}
+                          </select>
+                          <textarea
+                            name="comment"
+                            maxLength={1000}
+                            rows={2}
+                            placeholder="İsteğe bağlı açıklama (kişisel bilgi yazmayın)"
+                            className="w-full rounded border border-gray-300 px-2 py-1"
+                          />
+                          <div className="flex gap-2">
+                            <button className="rounded bg-agu px-3 py-1 text-white">Gönder</button>
+                            <button type="button" onClick={() => setReportFor(null)} className="rounded border border-gray-300 px-3 py-1">
+                              Vazgeç
+                            </button>
+                          </div>
+                          <div className="text-gray-400">Raporlar ekip tarafından incelenir (insan denetimi).</div>
+                        </form>
                       )}
                     </>
                   )}
@@ -266,10 +395,49 @@ export default function ChatApp() {
             Gönder
           </button>
         </form>
+        {piiLive && (
+          <div className="mx-3 mb-2 rounded-md bg-amber-50 px-3 py-1.5 text-xs text-amber-800">
+            ⚠️ Kişisel veri (öğrenci no, T.C. no, telefon, e-posta) yazmayın, bu mesaj gönderilmeyecek.
+          </div>
+        )}
         <div className="px-3 pb-2 text-center text-[11px] text-gray-400">
+          {remaining !== null && <span className="mr-1">Bugün kalan soru hakkı: {remaining} ·</span>}
           Informational only — the official regulation prevails. Kişisel konular için ilgili birime/danışmana başvurun.
         </div>
       </section>
+
+      {/* Kaynak metni penceresi */}
+      {source && (
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-3" onClick={() => setSource(null)}>
+          <div
+            className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl bg-white shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-gray-100 p-4">
+              <div>
+                <div className="text-xs text-gray-500">{source.title}{source.published_at ? ` · ${source.published_at}` : ""}</div>
+                <div className="font-semibold">
+                  {source.article ?? "Kaynak metin"}
+                  {source.heading && source.heading !== source.article ? ` — ${source.heading}` : ""}
+                </div>
+              </div>
+              <button onClick={() => setSource(null)} className="text-2xl leading-none text-gray-400 hover:text-gray-700">×</button>
+            </div>
+            <div className="overflow-y-auto whitespace-pre-wrap p-4 text-sm leading-6 text-gray-800">
+              {source.loading ? <span className="animate-pulse text-gray-500">Yükleniyor…</span> : source.content}
+              {source.note && <div className="mt-2 text-xs text-gray-400">{source.note}</div>}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 p-3 text-xs text-gray-500">
+              <span>Bu metin asistanın cevabı oluştururken kullandığı resmi belge parçasıdır.</span>
+              {source.source_url && (
+                <a href={source.source_url} target="_blank" rel="noreferrer" className="rounded bg-agu px-3 py-1.5 text-white">
+                  Resmi belgenin tamamı ↗
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

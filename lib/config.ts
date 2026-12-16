@@ -20,6 +20,10 @@ export const config = {
   matchCount: Number(process.env.RAG_MATCH_COUNT || 8),
   // Bu benzerliğin altında kalan sorular "kaynakta yok" diye reddedilir.
   minSimilarity: Number(process.env.RAG_MIN_SIMILARITY || 0.35),
+  // Kişi başı 24 saatte sorulabilecek en fazla soru (spam / kota koruması)
+  dailyQuestionLimit: Number(process.env.DAILY_QUESTION_LIMIT || 30),
+  // Sohbetlerin saklanma süresi (gün) — SQL'deki purge_old_chats ile aynı olmalı
+  retentionDays: 30,
   adminEmails: (process.env.ADMIN_EMAILS ?? "")
     .split(",")
     .map((e) => e.trim().toLowerCase())

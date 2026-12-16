@@ -2,11 +2,16 @@ import Link from "next/link";
 import { missingServerEnv } from "@/lib/config";
 import { SOURCES, displayUrl } from "@/lib/sources";
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ kayit?: string }> }) {
-  const { kayit } = await searchParams;
+export default async function Home({ searchParams }: { searchParams: Promise<{ kayit?: string; hesap?: string }> }) {
+  const { kayit, hesap } = await searchParams;
   const missing = missingServerEnv();
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-10">
+      {hesap === "silindi" && (
+        <div className="mb-6 rounded-lg border border-green-300 bg-green-50 p-4 text-sm text-green-900">
+          ✅ Hesabınız ve tüm verileriniz kalıcı olarak silindi.
+        </div>
+      )}
       {kayit === "ok" && (
         <div className="mb-6 rounded-lg border border-green-300 bg-green-50 p-4 text-sm text-green-900">
           ✅ Kaydınız tamamlandı ve giriş yaptınız. Hemen <Link href="/chat" className="font-medium underline">soru sormaya başlayabilirsiniz</Link>.

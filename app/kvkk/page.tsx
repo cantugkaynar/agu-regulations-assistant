@@ -19,12 +19,14 @@ export default function KvkkPage() {
       <ul className="list-disc pl-6">
         <li><b>Hesap verisi:</b> e-posta adresi ve şifrenin tek yönlü şifrelenmiş (hash) hali — giriş yapabilmeniz için.</li>
         <li><b>Sohbet verisi:</b> yazdığınız sorular, asistanın cevapları, isteğe bağlı 👍/👎 geri bildiriminiz.</li>
+        <li><b>Hata bildirimleri:</b> &quot;Yanlış cevap bildir&quot; ile gönderdiğiniz rapor (soru, cevap, seçtiğiniz neden ve açıklamanız).</li>
         <li><b>KVKK onay zamanı:</b> bu metni onayladığınız tarih.</li>
       </ul>
       <p className="mt-2">
         T.C. kimlik numarası, öğrenci numarası, not/transkript, sağlık bilgisi gibi kişisel veya hassas veriler{" "}
         <b>istenmez</b>; mesajda bu tür veri tespit edilirse soru işlenmeden reddedilir. Sisteme üçüncü kişilere ait veri
-        girmeyiniz. Asistanın öğrenci bilgi sistemine veya öğrenci kayıtlarına <b>erişimi yoktur</b>.
+        girmeyiniz. Kişisel veri içeren mesajlar tarayıcınızda engellenir ve sunucuya ulaşsa bile ham haliyle kaydedilmez.
+        Asistanın öğrenci bilgi sistemine veya öğrenci kayıtlarına <b>erişimi yoktur</b>.
       </p>
 
       <h2 className="mt-6 font-semibold">3. İşleme amacı ve hukuki sebep</h2>
@@ -38,17 +40,22 @@ export default function KvkkPage() {
         Veriler Supabase (PostgreSQL) veritabanında, AB (Paris, eu-west-3) bölgesindeki sunucularda saklanır. Satır
         düzeyinde güvenlik (RLS) ile her kullanıcı yalnızca kendi sohbetlerini görebilir. Sorularınız, cevap üretmek için
         Google Gemini API&apos;sine gönderilir (yurt dışına aktarım); bu nedenle sorularınıza kişisel veri yazmayınız.
-        Veriler proje süresi (dönem sonu) boyunca saklanır ve ardından silinir.
       </p>
+      <h2 className="mt-6 font-semibold">5. Saklama süresi</h2>
+      <ul className="list-disc pl-6">
+        <li><b>Sohbetler:</b> son mesajdan itibaren <b>30 gün</b> sonra otomatik olarak silinir (her gece çalışan temizlik görevi).</li>
+        <li><b>Hata bildirimleri:</b> ekip incelemesi için proje süresince (en geç dönem sonu) saklanır.</li>
+        <li><b>Hesap verisi:</b> siz silene kadar veya en geç proje bitiminde silinir.</li>
+      </ul>
 
-      <h2 className="mt-6 font-semibold">5. Haklarınız (KVKK m.11)</h2>
+      <h2 className="mt-6 font-semibold">6. Haklarınız (KVKK m.11)</h2>
       <p>
-        Verilerinizin işlenip işlenmediğini öğrenme, düzeltilmesini veya silinmesini isteme haklarına sahipsiniz. Sohbet
-        geçmişinizi sohbet ekranından istediğiniz an silebilirsiniz; hesabınızın tamamen silinmesi için proje ekibine
-        başvurabilirsiniz.
+        Verilerinizin işlenip işlenmediğini öğrenme, düzeltilmesini veya silinmesini isteme haklarına sahipsiniz.{" "}
+        <a href="/hesap" className="text-agu underline">Hesabım</a> sayfasından hakkınızda saklanan verileri görebilir,
+        sohbet geçmişinizi silebilir veya <b>hesabınızı ve tüm verilerinizi tek tıkla kalıcı olarak silebilirsiniz</b>.
       </p>
 
-      <h2 className="mt-6 font-semibold">6. Sorumluluk reddi</h2>
+      <h2 className="mt-6 font-semibold">7. Sorumluluk reddi</h2>
       <p>
         Asistanın cevapları yalnızca bilgilendirme amaçlıdır. <i>Informational only — the official regulation prevails.</i>{" "}
         Nihai kararlar her zaman ilgili birim ve danışmandadır (insan denetimi / HITL).
