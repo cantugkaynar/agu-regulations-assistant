@@ -20,6 +20,7 @@ export type Citation = {
 
 export type RetrievedChunk = {
   id: number;
+  document_id?: string;
   doc_slug: string;
   doc_title: string;
   source_url: string | null;
@@ -68,6 +69,7 @@ STRICT RULES
 6. Do not add the disclaimer yourself; the system adds it. Never ask for or repeat personal data.
 7. Students often write casually (typos, missing Turkish characters, slang like "kanka/hocam/ya", abbreviations like
    "agno", "büt", "ekle sil", "vize"). Use the INTERPRETED QUESTION to understand them and answer normally and directly.
+   Decide whether a question is "personal" from the INTERPRETED QUESTION, not from words like "I/my/ben/benim".
    Informal wording is NOT a reason to refuse or to call a question "ambiguous". Use "ambiguous" only when, even after
    interpretation, you genuinely cannot tell what is being asked (e.g. "ne zaman?" with no context).
    Reply in correct, friendly, plain language (Turkish with proper Turkish characters for Turkish questions).`;
@@ -131,7 +133,46 @@ export async function retrieve(supabase: SupabaseClient, queries: string | strin
       } else merged.set(r.id, { ...r });
     }
   }
-  return [...merged.values()].sort((a, b) => b.score - a.score).slice(0, config.matchCount);
+  const top = [...merged.values()].sort((a, b) => b.score - a.score).slice(0, config.matchCount);
+  return expandArticles(supabase, top);
+}
+
+/**
+ * Uzun maddeler birden fazla parçaya bölünmüş olabilir (ör. ÇAP Yönergesi MADDE 7: ortalama şartı + ilk %20 şartı).
+ * İlk sıralardaki parçaların aynı maddeye ait diğer parçalarını da ekler ki koşullar eksik kalmasın.
+ */
+async function expandArticles(supabase: SupabaseClient, rows: RetrievedChunk[]): Promise<RetrievedChunk[]> {
+  const targets = rows.slice(0, 5).filter((r) => r.article && r.document_id);
+  if (!targets.length) return rows;
+  try {
+    const out = rows.map((r) => ({ ...r }));
+    await Promise.all(
+      targets.map(async (t) => {
+        const { data } = await supabase
+          .from("chunks")
+          .select("id, chunk_index, content")
+          .eq("document_id", t.document_id!)
+          .eq("article", t.article!)
+          .order("chunk_index")
+          .limit(6);
+        if (!data || data.length < 2) return;
+        const full = data.map((d) => d.content).join("\n");
+        const target = out.find((o) => o.id === t.id);
+        if (target && full.length <= 6000) target.content = full;
+      }),
+    );
+    // Aynı maddenin diğer parçaları ayrı satır olarak da geldiyse tekrarları at.
+    const seen = new Set<string>();
+    return out.filter((r) => {
+      if (!r.article || !r.document_id) return true;
+      const key = `${r.document_id}|${r.article}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  } catch {
+    return rows;
+  }
 }
 
 export async function answerQuestion(

@@ -31,7 +31,8 @@ async function callGemini(
   const deadline = opts.deadline ?? Date.now() + 45_000;
   for (let attempt = 0; ; attempt++) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), Math.max(1000, deadline - Date.now()));
+    // Tek denemeyi en fazla 20 sn bekle: takılan istek iptal edilip tekrar / yedek modelle denenir.
+    const timer = setTimeout(() => controller.abort(), Math.max(1000, Math.min(20_000, deadline - Date.now())));
     let res: Response;
     try {
       res = await fetch(`${BASE}/${path}`, {
@@ -42,6 +43,7 @@ async function callGemini(
       });
     } catch (e) {
       clearTimeout(timer);
+      if (attempt + 1 < maxAttempts && Date.now() < deadline - 5000) continue; // zaman aşımı → tekrar dene
       throw new GeminiError(504, `Gemini isteği zaman aşımına uğradı (${e instanceof Error ? e.message : e})`);
     }
     clearTimeout(timer);

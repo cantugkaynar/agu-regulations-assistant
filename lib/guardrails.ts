@@ -13,7 +13,7 @@ const IBAN = /\bTR\d{2}[\s]?(\d{4}[\s]?){5}\d{2}\b/i;
 
 const PERSONAL_RECORD = [
   /\b(benim|kendi)\s+(notum|notlarım|notlarımı|transkriptim|ortalamam|agno'?m|devamsızlığım|borcum|harcım)\b/i,
-  /\b(notum|notlarım|transkriptim|devamsızlığım)\s+(ne|kaç|nedir|nasıl)/i,
+  /\b(notum|notlarım|transkriptim|devamsızlığım)\s+(kaç|nedir|neydi|ne\s+geldi|ne\s+çıktı|ne\s+oldu)\b/i,
   /\b(my|our)\s+(grade|grades|transcript|gpa|attendance record|debt|tuition balance)\s+(is|are|in|for)\b/i,
   /\b(show|tell|give)\s+me\s+my\s+(grade|grades|transcript|gpa|record)/i,
   /\b(şifremi|parolamı|password)\b/i,
@@ -34,7 +34,7 @@ export function foldTr(t: string) {
 
 const PERSONAL_RECORD_ASCII = [
   /\b(benim|kendi)\s+(notum|notlarim|transkriptim|ortalamam|agnom|gnom|devamsizligim|borcum|harcim)\b/,
-  /\b(notum|notlarim|transkriptim|devamsizligim|ortalamam|agnom)\s+(ne|kac|nedir|nasil|neydi)/,
+  /\b(notum|notlarim|transkriptim|devamsizligim|ortalamam|agnom)\s+(kac|nedir|neydi|ne\s+geldi|ne\s+cikti|ne\s+oldu)\b/,
   /\b(arkadasimin|hocamin|baskasinin)\s+(not|notu|notlari|notlarini|ortalamasi|adresi|telefonu|bilgileri)/,
 ];
 
