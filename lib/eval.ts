@@ -2,6 +2,7 @@
 // cevabı beklenen cevapla karşılaştırır (LLM-as-judge) ve metrikleri hesaplar.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import testsetJson from "../data/eval/testset.json";
+import gunlukJson from "../data/eval/testset_gunluk.json";
 import { config } from "./config";
 import { generateJSON } from "./gemini";
 import { answerQuestion } from "./rag";
@@ -19,6 +20,13 @@ export type TestItem = {
 };
 
 export const TESTSET = testsetJson as TestItem[];
+/** Günlük/özensiz dille yazılmış sorular (yazım hatası, Türkçe karakter yok, argo). */
+export const TESTSET_GUNLUK = gunlukJson as TestItem[];
+export const TESTSETS: Record<string, { label: string; items: TestItem[] }> = {
+  standart: { label: "Standart (50 soru)", items: TESTSET },
+  gunluk: { label: `Günlük dil (${TESTSET_GUNLUK.length} soru)`, items: TESTSET_GUNLUK },
+};
+export const findTestItem = (id: string) => [...TESTSET, ...TESTSET_GUNLUK].find((t) => t.id === id);
 
 export type EvalResult = {
   id: string;

@@ -27,7 +27,8 @@ Kullanıcı (tarayıcı)
    ▼
 ┌─────────────────────────────── Next.js API ───────────────────────────────┐
 │ 1. Güvenlik filtresi: kişisel veri (TC no, öğrenci no, e-posta…) → RET     │
-│ 2. Soruyu vektöre çevir (Gemini embedding, 768 boyut)                       │
+│ 2. Sorgu yeniden yazma: günlük/özensiz dili resmi dile çevir (TR + EN)       │
+│    + soruyu vektöre çevir (Gemini embedding, 768 boyut)                     │
 │ 3. Hibrit arama: pgvector benzerliği + tam metin (RRF) → en iyi 8 parça      │
 │ 4. Gemini: SADECE bu parçalardan cevap, kaynak numaraları ile (JSON)         │
 │ 5. Kaynak eşleme: belge adı + MADDE no + resmi link                          │
@@ -169,6 +170,8 @@ Test seti: `data/eval/testset.json` — **40 cevaplanabilir** (yönetmelik, takv
 | Doğru reddetme | Reddedilen / reddedilmesi gereken sorular | ≥ %90 |
 
 Doğruluk ve halüsinasyon **LLM-as-judge** ile ölçülür: ikinci bir Gemini çağrısı, modelin cevabını ekibin yazdığı beklenen cevapla ve getirilen kaynak metinle karşılaştırır. Kaynak doğruluğu ise kural tabanlıdır (belge slug + MADDE eşleşmesi).
+
+**Günlük dil test seti** (`data/eval/testset_gunluk.json`, 18 soru): "kanka finaller ne zmn", "agno nasil hesaplaniyo" gibi yazım hatalı, Türkçe karaktersiz, argolu sorular. `/eval` sayfasında "Günlük dil" sekmesinden veya `npm run eval -- --set=gunluk` ile çalıştırılır. Asistan bu soruları önce Gemini ile resmi dile çevirir (query rewriting, `lib/rewrite.ts`), sonra orijinal + düzeltilmiş + Türkçe/İngilizce anahtar kelime sorgularıyla arar. Kapatmak için `RAG_QUERY_REWRITE=off`.
 
 Çalıştırma: `/eval` sayfası (yönetici) veya `npm run eval` (sonuçlar `eval-results/*.md` olarak da yazılır — rapora doğrudan tablo olarak eklenebilir).
 

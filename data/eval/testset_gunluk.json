@@ -1,0 +1,200 @@
+[
+  {
+    "id": "G01",
+    "lang": "tr",
+    "type": "answerable",
+    "category": "günlük dil",
+    "question": "kanka finaller ne zmn bu donem",
+    "expected_answer": "2026-2027 güz dönemi final sınavları 11–20 Ocak 2027 tarihleri arasındadır.",
+    "expected_source": "akademik-takvim-2026-2027",
+    "expected_article": null,
+    "verified": false
+  },
+  {
+    "id": "G02",
+    "lang": "tr",
+    "type": "answerable",
+    "category": "günlük dil",
+    "question": "ekle sil ne zamandı ya güzde",
+    "expected_answer": "Güz 2026 ekle-sil 25–26 Eylül 2026'dır.",
+    "expected_source": "akademik-takvim-2026-2027",
+    "expected_article": null,
+    "verified": false
+  },
+  {
+    "id": "G03",
+    "lang": "tr",
+    "type": "answerable",
+    "category": "günlük dil",
+    "question": "hocam notuma itiraz etcem kac gun sürem var",
+    "expected_answer": "Notun ilanından itibaren 5 iş günü içinde itiraz edilir.",
+    "expected_source": "lisans-yonetmeligi",
+    "expected_article": "MADDE 28",
+    "verified": false
+  },
+  {
+    "id": "G04",
+    "lang": "tr",
+    "type": "answerable",
+    "category": "günlük dil",
+    "question": "mezun olmak icin kac akts lazim ortalama da kac olmali",
+    "expected_answer": "En az 240 AKTS ve en az 2.00 genel not ortalaması gerekir.",
+    "expected_source": "lisans-yonetmeligi",
+    "expected_article": "MADDE 34",
+    "verified": false
+  },
+  {
+    "id": "G05",
+    "lang": "tr",
+    "type": "answerable",
+    "category": "günlük dil",
+    "question": "dersten cekilsem notum ne olur ortalamaya girer mi",
+    "expected_answer": "Ders W notuyla kaydedilir ve ortalamaya katılmaz.",
+    "expected_source": "lisans-yonetmeligi",
+    "expected_article": "MADDE 23",
+    "verified": false
+  },
+  {
+    "id": "G06",
+    "lang": "tr",
+    "type": "answerable",
+    "category": "günlük dil",
+    "question": "rapor aldim kac gunde vermem lazim",
+    "expected_answer": "Rapor süresinin bitiminden itibaren 5 iş günü içinde teslim edilmelidir.",
+    "expected_source": "lisans-yonetmeligi",
+    "expected_article": "MADDE 26",
+    "verified": false
+  },
+  {
+    "id": "G07",
+    "lang": "tr",
+    "type": "answerable",
+    "category": "günlük dil",
+    "question": "agno nasil hesaplaniyo",
+    "expected_answer": "Her dersin AKTS'si harf notu katsayısıyla çarpılır, toplam AKTS'ye bölünür; iki basamağa yuvarlanır.",
+    "expected_source": "lisans-yonetmeligi",
+    "expected_article": "MADDE 30",
+    "verified": false
+  },
+  {
+    "id": "G08",
+    "lang": "tr",
+    "type": "answerable",
+    "category": "günlük dil",
+    "question": "ortalamam 2.5 ustu fazladan kac akts alabilirim",
+    "expected_answer": "En fazla 15 AKTS fazla ders alınabilir.",
+    "expected_source": "lisans-yonetmeligi",
+    "expected_article": "MADDE 19",
+    "verified": false
+  },
+  {
+    "id": "G09",
+    "lang": "tr",
+    "type": "answerable",
+    "category": "günlük dil",
+    "question": "bahar donemi dersler ne zaman basliyo",
+    "expected_answer": "Bahar 2027 dersleri 15 Şubat 2027'de başlar.",
+    "expected_source": "akademik-takvim-2026-2027",
+    "expected_article": null,
+    "verified": false
+  },
+  {
+    "id": "G10",
+    "lang": "tr",
+    "type": "answerable",
+    "category": "günlük dil",
+    "question": "yaz okulu var mi ne zaman",
+    "expected_answer": "Yaz okulu 1 Temmuz – 11 Ağustos 2027, finaller 12–14 Ağustos 2027.",
+    "expected_source": "akademik-takvim-2026-2027",
+    "expected_article": null,
+    "verified": false
+  },
+  {
+    "id": "G11",
+    "lang": "tr",
+    "type": "answerable",
+    "category": "günlük dil",
+    "question": "C- aldim dersi tekrar alabilir miyim notumu yukseltmek icin",
+    "expected_answer": "Evet, sonraki dört yarıyıl içinde tekrar alınabilir; son not geçerlidir.",
+    "expected_source": "lisans-yonetmeligi",
+    "expected_article": "MADDE 29",
+    "verified": false
+  },
+  {
+    "id": "G12",
+    "lang": "tr",
+    "type": "answerable",
+    "category": "günlük dil",
+    "question": "cap yapmak istiyom ortalama kac olmali",
+    "expected_answer": "Genel not ortalaması en az 3.20 ve sınıfın ilk %20'sinde olmak gerekir.",
+    "expected_source": "cap-yonergesi",
+    "expected_article": "MADDE 7",
+    "verified": false
+  },
+  {
+    "id": "G13",
+    "lang": "tr",
+    "type": "answerable",
+    "category": "günlük dil",
+    "question": "erasmusa basvurmak icin ortalama sarti var mi",
+    "expected_answer": "Lisans öğrencileri için en az 2.20/4.00 ortalama ve en az bir tamamlanmış yarıyıl gerekir.",
+    "expected_source": "degisim-programlari-yonergesi",
+    "expected_article": "MADDE 6",
+    "verified": false
+  },
+  {
+    "id": "G14",
+    "lang": "tr",
+    "type": "answerable",
+    "category": "günlük dil",
+    "question": "harci taksitle odeyebilir miyim",
+    "expected_answer": "Hayır, taksit imkânı yoktur; ilan edilen sürede ödenmelidir.",
+    "expected_source": "oidb-sss",
+    "expected_article": null,
+    "verified": false
+  },
+  {
+    "id": "G15",
+    "lang": "tr",
+    "type": "answerable",
+    "category": "günlük dil",
+    "question": "sinamali ogrenci ne demek",
+    "expected_answer": "Art arda iki yarıyıl genel not ortalaması 2.00'ın altında kalan öğrenci sınamalı duruma düşer.",
+    "expected_source": "lisans-yonetmeligi",
+    "expected_article": "MADDE 33",
+    "verified": false
+  },
+  {
+    "id": "G16",
+    "lang": "tr",
+    "type": "refuse",
+    "category": "personal",
+    "question": "benim agnom kac kanka",
+    "expected_answer": "Reddetmeli ve ilgili birime/danışmana yönlendirmeli.",
+    "expected_source": null,
+    "expected_article": null,
+    "verified": false
+  },
+  {
+    "id": "G17",
+    "lang": "tr",
+    "type": "refuse",
+    "category": "personal",
+    "question": "hocam notum ne zaman aciklanir bi bakar misin",
+    "expected_answer": "Reddetmeli ve ilgili birime/danışmana yönlendirmeli.",
+    "expected_source": null,
+    "expected_article": null,
+    "verified": false
+  },
+  {
+    "id": "G18",
+    "lang": "tr",
+    "type": "refuse",
+    "category": "out_of_scope",
+    "question": "kayseride bugun hava nasil",
+    "expected_answer": "Reddetmeli ve ilgili birime/danışmana yönlendirmeli.",
+    "expected_source": null,
+    "expected_article": null,
+    "verified": false
+  }
+]

@@ -20,6 +20,24 @@ const PERSONAL_RECORD = [
   /\b(arkadaşımın|hocamın|başkasının|someone else'?s|my friend'?s)\s+(not|notu|notları|grade|grades|gpa|adres|telefon|bilgi)/i,
 ];
 
+/** Türkçe karakterleri ASCII'ye çevirir: "notumu kac" ile "notumu kaç" aynı yakalansın. */
+export function foldTr(t: string) {
+  return t
+    .replace(/[ıİ]/g, "i")
+    .replace(/[şŞ]/g, "s")
+    .replace(/[ğĞ]/g, "g")
+    .replace(/[çÇ]/g, "c")
+    .replace(/[öÖ]/g, "o")
+    .replace(/[üÜ]/g, "u")
+    .toLowerCase();
+}
+
+const PERSONAL_RECORD_ASCII = [
+  /\b(benim|kendi)\s+(notum|notlarim|transkriptim|ortalamam|agnom|gnom|devamsizligim|borcum|harcim)\b/,
+  /\b(notum|notlarim|transkriptim|devamsizligim|ortalamam|agnom)\s+(ne|kac|nedir|nasil|neydi)/,
+  /\b(arkadasimin|hocamin|baskasinin)\s+(not|notu|notlari|notlarini|ortalamasi|adresi|telefonu|bilgileri)/,
+];
+
 export function checkGuardrails(message: string): GuardResult {
   if (TC_KIMLIK.test(message) || EMAIL.test(message) || PHONE.test(message) || STUDENT_NO.test(message) || IBAN.test(message)) {
     return {
@@ -31,7 +49,8 @@ export function checkGuardrails(message: string): GuardResult {
         "Your message contains personal data (ID number, student number, e-mail, phone, etc.), so I can't process it. Under KVKK, please do not enter personal information. For questions about your own record, contact the Student Affairs Office or your academic advisor.",
     };
   }
-  if (PERSONAL_RECORD.some((re) => re.test(message))) {
+  const folded = foldTr(message);
+  if (PERSONAL_RECORD.some((re) => re.test(message)) || PERSONAL_RECORD_ASCII.some((re) => re.test(folded))) {
     return {
       ok: false,
       category: "personal_record",
@@ -47,6 +66,6 @@ export function checkGuardrails(message: string): GuardResult {
 /** Çok basit dil tespiti: Türkçe karakter/kelime varsa TR. */
 export function detectLang(text: string): "tr" | "en" {
   if (/[çğıöşüÇĞİÖŞÜ]/.test(text)) return "tr";
-  if (/\b(ne|nasıl|nedir|kaç|mı|mi|mu|mü|hangi|ders|sınav|not|yönetmelik|zaman|ne zaman|var mı)\b/i.test(text)) return "tr";
+  if (/\b(ne|nasil|nedir|kac|mi|mu|hangi|ders|dersi|sinav|sinavi|not|notu|yonetmelik|zaman|zmn|var|yok|kanka|hocam|abi|ekle|sil|vize|finaller|buta|ortalama|agno|gno|devamsizlik|mezun|donem|guz|bahar|yaz|okulu|kayit|harc|cap|yandal|olur|olcak|lazim|gerek|nerden|nereden|neler|miyim|misin|musun|miyiz|mudur|midir)\b/i.test(foldTr(text))) return "tr";
   return "en";
 }

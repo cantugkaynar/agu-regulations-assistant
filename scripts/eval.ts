@@ -1,6 +1,7 @@
 // Kullanım:
 //   npm run eval                → 50 soruluk test setinin tamamını çalıştırır
 //   npm run eval -- Q01 Q02     → sadece seçilen sorular
+//   npm run eval -- --set=gunluk → günlük/özensiz dil test seti
 // Sonuçlar eval-results/ klasörüne (JSON + Markdown) yazılır ve Supabase eval_runs tablosuna kaydedilir.
 import { config as loadEnv } from "dotenv";
 loadEnv({ path: ".env.local" });
@@ -9,12 +10,15 @@ loadEnv();
 import { mkdirSync, writeFileSync } from "node:fs";
 
 async function main() {
-  const { TESTSET, evaluateItem, computeMetrics } = await import("../lib/eval");
+  const { TESTSETS, evaluateItem, computeMetrics } = await import("../lib/eval");
   const { createSupabaseAdmin } = await import("../lib/supabase/admin");
   const { config } = await import("../lib/config");
 
+  const setName = process.argv.find((a) => a.startsWith("--set="))?.slice(6) ?? "standart";
+  const set = TESTSETS[setName];
+  if (!set) throw new Error(`Bilinmeyen test seti: ${setName} (seçenekler: ${Object.keys(TESTSETS).join(", ")})`);
   const only = process.argv.slice(2).filter((a) => !a.startsWith("--"));
-  const items = TESTSET.filter((t) => !only.length || only.includes(t.id));
+  const items = set.items.filter((t) => !only.length || only.includes(t.id));
   const admin = createSupabaseAdmin();
   const delayMs = Number(process.env.EVAL_DELAY_MS || 4000); // ücretsiz katman dakika limiti için
 

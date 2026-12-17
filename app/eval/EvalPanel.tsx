@@ -26,7 +26,9 @@ const LABELS: [keyof ReturnType<typeof computeClient>, string, string, (v: numbe
 ];
 
 export default function EvalPanel({ canRun }: { canRun: boolean }) {
-  const [testset, setTestset] = useState<TestItem[]>([]);
+  const [sets, setSets] = useState<Record<string, { label: string; items: TestItem[] }>>({});
+  const [setName, setSetName] = useState("standart");
+  const testset = sets[setName]?.items ?? [];
   const [runs, setRuns] = useState<Run[]>([]);
   const [results, setResults] = useState<EvalResult[]>([]);
   const [running, setRunning] = useState(false);
@@ -38,7 +40,7 @@ export default function EvalPanel({ canRun }: { canRun: boolean }) {
     const r = await fetch("/api/eval");
     if (!r.ok) return;
     const d = await r.json();
-    setTestset(d.testset);
+    setSets(d.testsets);
     setRuns(d.runs);
     if (d.runs[0]) setResults(d.runs[0].results);
   }
@@ -73,7 +75,7 @@ export default function EvalPanel({ canRun }: { canRun: boolean }) {
       const s = await fetch("/api/eval/save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ results: out }),
+        body: JSON.stringify({ results: out, set: setName }),
       });
       setMsg(s.ok ? "Sonuçlar Supabase'e (eval_runs) kaydedildi ✔" : "Kaydedilemedi");
       load();
@@ -89,13 +91,29 @@ export default function EvalPanel({ canRun }: { canRun: boolean }) {
     a.click();
   }
 
-  const m = computeClient(results);
+  const ids = new Set(testset.map((t) => t.id));
+  const m = computeClient(results.filter((r) => ids.has(r.id)));
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Değerlendirme (50 soruluk test seti)</h1>
+          <h1 className="text-2xl font-bold">Değerlendirme</h1>
+          <div className="mt-2 flex flex-wrap gap-1 text-sm">
+            {Object.entries(sets).map(([k, v]) => (
+              <button
+                key={k}
+                disabled={running}
+                onClick={() => {
+                  setSetName(k);
+                  setResults([]);
+                }}
+                className={`rounded-md px-3 py-1 ${setName === k ? "bg-gray-800 text-white" : "border border-gray-300"}`}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
           <p className="text-sm text-gray-500">
             {testset.filter((t) => t.type === "answerable").length} cevaplanabilir +{" "}
             {testset.filter((t) => t.type === "refuse").length} reddedilmesi gereken soru. Cevaplar LLM hakem (LLM-as-judge)

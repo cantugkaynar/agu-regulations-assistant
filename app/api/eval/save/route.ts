@@ -8,12 +8,12 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 export async function POST(req: Request) {
   const auth = await requireAdmin();
   if ("error" in auth) return auth.error;
-  const { results } = (await req.json().catch(() => ({}))) as { results?: EvalResult[] };
+  const { results, set } = (await req.json().catch(() => ({}))) as { results?: EvalResult[]; set?: string };
   if (!Array.isArray(results) || !results.length) return jsonError("Sonuç yok.");
   const metrics = computeMetrics(results);
   const { data, error } = await createSupabaseAdmin()
     .from("eval_runs")
-    .insert({ created_by: auth.user.id, model: config.chatModel, total: results.length, metrics, results })
+    .insert({ created_by: auth.user.id, model: `${config.chatModel}${set && set !== "standart" ? ` · ${set}` : ""}`, total: results.length, metrics, results })
     .select("id, created_at")
     .single();
   if (error) return jsonError(error.message, 500);

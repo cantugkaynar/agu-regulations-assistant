@@ -3,7 +3,8 @@
 // 4) Gemini ile SADECE bulunan kaynaklardan cevap  5) Kaynak (belge + madde) eşleme  6) Uyarı metni
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { config, DISCLAIMER } from "./config";
-import { embedQuery, generateJSON } from "./gemini";
+import { embedTexts, generateJSON } from "./gemini";
+import { rewriteQuery, type Rewrite } from "./rewrite";
 import { checkGuardrails, detectLang } from "./guardrails";
 
 export type Citation = {
@@ -38,6 +39,7 @@ export type RagAnswer = {
   language: "tr" | "en";
   retrieved: RetrievedChunk[];
   latency_ms: number;
+  rewritten?: Rewrite | null;
 };
 
 const SYSTEM_PROMPT = `You are "AGÜ Regulations Assistant", an information assistant for Abdullah Gül University (AGÜ, Kayseri) students.
@@ -59,7 +61,12 @@ STRICT RULES
    - "out_of_scope": the question is unrelated to AGÜ academic rules/calendar/student affairs (e.g. general chat, other universities, homework, medical/legal advice).
    When refusing, set "redirect_to" to the relevant unit, e.g. "Öğrenci İşleri Daire Başkanlığı (ÖİDB)", "Akademik danışman",
    "Bölüm başkanlığı", "Değişim Programları Ofisi / Uluslararası Ofis", "Yabancı Diller Yüksekokulu (YDYO)", "Sağlık, Kültür ve Spor Daire Başkanlığı".
-6. Do not add the disclaimer yourself; the system adds it. Never ask for or repeat personal data.`;
+6. Do not add the disclaimer yourself; the system adds it. Never ask for or repeat personal data.
+7. Students often write casually (typos, missing Turkish characters, slang like "kanka/hocam/ya", abbreviations like
+   "agno", "büt", "ekle sil", "vize"). Use the INTERPRETED QUESTION to understand them and answer normally and directly.
+   Informal wording is NOT a reason to refuse or to call a question "ambiguous". Use "ambiguous" only when, even after
+   interpretation, you genuinely cannot tell what is being asked (e.g. "ne zaman?" with no context).
+   Reply in correct, friendly, plain language (Turkish with proper Turkish characters for Turkish questions).`;
 
 const RESPONSE_SCHEMA = {
   type: "OBJECT",
@@ -89,15 +96,38 @@ export function withDisclaimer(text: string, lang: "tr" | "en") {
   return `${text.trim()}\n\n${note}`;
 }
 
-export async function retrieve(supabase: SupabaseClient, question: string): Promise<RetrievedChunk[]> {
-  const embedding = await embedQuery(question);
-  const { data, error } = await supabase.rpc("match_chunks", {
-    query_embedding: JSON.stringify(embedding),
-    query_text: question.replace(/[^\p{L}\p{N}\s]/gu, " "),
-    match_count: config.matchCount,
-  });
-  if (error) throw new Error("Arama hatası (match_chunks): " + error.message);
-  return (data ?? []) as RetrievedChunk[];
+const toKeywords = (t: string) => t.replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * Birden fazla sorguyla (orijinal + yeniden yazılmış TR/EN) arar ve sonuçları birleştirir.
+ * Tüm sorgular tek embedding isteğinde vektöre çevrilir.
+ */
+export async function retrieve(supabase: SupabaseClient, queries: string | string[]): Promise<RetrievedChunk[]> {
+  const list = Array.from(new Set((Array.isArray(queries) ? queries : [queries]).map((q) => q.trim()).filter(Boolean)));
+  const embeddings = await embedTexts(list, "RETRIEVAL_QUERY");
+  const results = await Promise.all(
+    list.map(async (q, i) => {
+      const { data, error } = await supabase.rpc("match_chunks", {
+        query_embedding: JSON.stringify(embeddings[i]),
+        query_text: toKeywords(q),
+        match_count: config.matchCount,
+      });
+      if (error) throw new Error("Arama hatası (match_chunks): " + error.message);
+      return (data ?? []) as RetrievedChunk[];
+    }),
+  );
+  // Birleştir: aynı parça birden çok sorguda çıkarsa puanları toplanır (çok sorgulu RRF).
+  const merged = new Map<number, RetrievedChunk>();
+  for (const rows of results) {
+    for (const r of rows) {
+      const prev = merged.get(r.id);
+      if (prev) {
+        prev.score += r.score;
+        prev.similarity = Math.max(prev.similarity, r.similarity);
+      } else merged.set(r.id, { ...r });
+    }
+  }
+  return [...merged.values()].sort((a, b) => b.score - a.score).slice(0, config.matchCount);
 }
 
 export async function answerQuestion(
@@ -106,7 +136,7 @@ export async function answerQuestion(
   history: { role: "user" | "assistant"; content: string }[] = [],
 ): Promise<RagAnswer> {
   const t0 = Date.now();
-  const lang = detectLang(question);
+  let lang = detectLang(question);
   const base = { citations: [] as Citation[], language: lang, retrieved: [] as RetrievedChunk[] };
 
   // 1) Kişisel veri filtresi
@@ -122,10 +152,15 @@ export async function answerQuestion(
     };
   }
 
-  // 2-3) Arama. Kısa takip sorularında ("peki baharda?") önceki soruyu da kullan.
+  // 2) Günlük/özensiz dili resmi dile çevir (query rewriting). Takip sorularında önceki soru da verilir.
   const lastUser = [...history].reverse().find((h) => h.role === "user")?.content;
+  const rw = await rewriteQuery(question, lastUser);
+  if (rw) lang = rw.language;
+
+  // 3) Arama: orijinal soru + düzeltilmiş soru + TR ve EN anahtar kelime sorguları.
   const searchText = question.length < 60 && lastUser ? `${lastUser}\n${question}` : question;
-  const retrieved = await retrieve(supabase, searchText);
+  const queries = rw ? [rw.normalized, rw.search_tr, rw.search_en, searchText] : [searchText];
+  const retrieved = await retrieve(supabase, queries);
   const best = Math.max(0, ...retrieved.map((r) => r.similarity));
 
   if (!retrieved.length || best < config.minSimilarity) {
@@ -135,7 +170,9 @@ export async function answerQuestion(
         : "I couldn't find the answer to this question in the official AGÜ documents I have (regulations, academic calendar, student affairs FAQ and directives). Please contact the Student Affairs Office or your academic advisor.";
     return {
       ...base,
+      language: lang,
       retrieved,
+      rewritten: rw,
       status: "refused",
       refusal_category: "not_found",
       redirect_to: "Öğrenci İşleri Daire Başkanlığı",
@@ -152,7 +189,11 @@ export async function answerQuestion(
     )
     .join("\n\n---\n\n");
 
-  const prompt = `SOURCES:\n\n${sourcesBlock}\n\n=====\nQUESTION (${lang === "tr" ? "Turkish" : "English"}): ${question}`;
+  const prompt =
+    `SOURCES:\n\n${sourcesBlock}\n\n=====\n` +
+    `ORIGINAL QUESTION (as the student typed it, may be informal): ${question}\n` +
+    (rw ? `INTERPRETED QUESTION: ${rw.normalized}\n` : "") +
+    `ANSWER LANGUAGE: ${lang === "tr" ? "Turkish" : "English"}`;
   const out = await generateJSON<ModelOut>({
     system: SYSTEM_PROMPT,
     prompt,
@@ -203,5 +244,6 @@ export async function answerQuestion(
     language: lang,
     retrieved,
     latency_ms: Date.now() - t0,
+    rewritten: rw,
   };
 }
