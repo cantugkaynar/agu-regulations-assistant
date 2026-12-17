@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/api";
 import { config, describeSecret } from "@/lib/config";
+import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
 /** Anahtarları göstermeden yapılandırmayı ve Gemini bağlantısını test eder. */
 export async function GET() {
@@ -25,7 +26,20 @@ export async function GET() {
     }
   }
 
+  let supabaseTest: { ok: boolean; message: string } = { ok: false, message: "Anahtar yok" };
+  if (config.supabaseServiceKey) {
+    try {
+      const { count, error } = await createSupabaseAdmin().from("chunks").select("id", { count: "exact", head: true });
+      supabaseTest = error
+        ? { ok: false, message: error.message }
+        : { ok: true, message: `Supabase secret key geçerli ✔ (${count ?? 0} belge parçası)` };
+    } catch (e) {
+      supabaseTest = { ok: false, message: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
   return NextResponse.json({
+    supabase_test: supabaseTest,
     vercel_env: process.env.VERCEL_ENV ?? "local",
     deployment: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null,
     gemini_key: gemini,

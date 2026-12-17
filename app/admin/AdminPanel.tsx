@@ -143,6 +143,7 @@ type Diag = {
   deployment: string | null;
   gemini_key: { set: boolean; prefix: string; length: number; had_whitespace_or_quotes: boolean; looks_like: string };
   gemini_test: { ok: boolean; status?: number; message: string };
+  supabase_test: { ok: boolean; message: string };
   supabase_secret: { set: boolean; prefix: string; length: number; looks_like: string };
   chat_model: string;
 };
@@ -170,6 +171,10 @@ function DiagnosticsSection() {
             Gemini: {d.gemini_test.ok ? "✔ " : "✖ "}
             {d.gemini_test.message}
             {d.gemini_test.status ? ` (HTTP ${d.gemini_test.status})` : ""}
+          </div>
+          <div className={d.supabase_test.ok ? "font-medium text-green-700" : "font-medium text-red-700"}>
+            Supabase: {d.supabase_test.ok ? "✔ " : "✖ "}
+            {d.supabase_test.message}
           </div>
           <div className="text-gray-600">
             GEMINI_API_KEY: {d.gemini_key.set ? `"${d.gemini_key.prefix}…" · ${d.gemini_key.length} karakter · ${d.gemini_key.looks_like}` : "TANIMLI DEĞİL"}
