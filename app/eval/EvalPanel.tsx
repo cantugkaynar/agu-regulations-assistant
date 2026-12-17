@@ -25,10 +25,18 @@ const LABELS: [keyof ReturnType<typeof computeClient>, string, string, (v: numbe
   ["correct_refusal_rate", "Doğru reddetme", "≥ %90", (v) => v >= 90],
 ];
 
+/** Bu test setine ait (soru kimlikleri eşleşen) en son kaydedilmiş çalıştırmanın sonuçları. */
+function latestFor(runs: Run[], items: TestItem[]): EvalResult[] {
+  const ids = new Set(items.map((t) => t.id));
+  const run = runs.find((r) => r.results?.some((x) => ids.has(x.id)));
+  return run ? run.results.filter((x) => ids.has(x.id)) : [];
+}
+
 export default function EvalPanel({ canRun }: { canRun: boolean }) {
   const [sets, setSets] = useState<Record<string, { label: string; items: TestItem[] }>>({});
   const [setName, setSetName] = useState("standart");
   const testset = sets[setName]?.items ?? [];
+  const setNameRef = useRef("standart");
   const [runs, setRuns] = useState<Run[]>([]);
   const [results, setResults] = useState<EvalResult[]>([]);
   const [running, setRunning] = useState(false);
@@ -42,7 +50,7 @@ export default function EvalPanel({ canRun }: { canRun: boolean }) {
     const d = await r.json();
     setSets(d.testsets);
     setRuns(d.runs);
-    if (d.runs[0]) setResults(d.runs[0].results);
+    setResults(latestFor(d.runs, d.testsets?.[setNameRef.current]?.items ?? []));
   }
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -106,7 +114,8 @@ export default function EvalPanel({ canRun }: { canRun: boolean }) {
                 disabled={running}
                 onClick={() => {
                   setSetName(k);
-                  setResults([]);
+                  setNameRef.current = k;
+                  setResults(latestFor(runs, v.items));
                 }}
                 className={`rounded-md px-3 py-1 ${setName === k ? "bg-gray-800 text-white" : "border border-gray-300"}`}
               >
@@ -197,6 +206,11 @@ export default function EvalPanel({ canRun }: { canRun: boolean }) {
         </table>
       </div>
 
+      {!running && results.length > 0 && (
+        <p className="text-xs text-gray-500">
+          Gösterilen: Supabase&apos;e kaydedilmiş son çalıştırma ({results.length} soru). &quot;JSON indir&quot; bu sonuçları indirir.
+        </p>
+      )}
       {runs.length > 0 && (
         <section>
           <h2 className="font-semibold">Geçmiş çalıştırmalar</h2>
