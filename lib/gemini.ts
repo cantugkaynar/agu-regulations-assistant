@@ -1,6 +1,7 @@
 // Google Gemini API (REST) — embedding ve metin üretimi.
 // Resmi REST uç noktası kullanılır, ekstra SDK gerekmez.
 import { config } from "./config";
+import { parseQuota, quotaText, type QuotaInfo } from "./quota";
 
 const BASE = "https://generativelanguage.googleapis.com/v1beta";
 
@@ -8,10 +9,11 @@ type TaskType = "RETRIEVAL_DOCUMENT" | "RETRIEVAL_QUERY";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-class GeminiError extends Error {
+export class GeminiError extends Error {
   constructor(
     public status: number,
     message: string,
+    public quota?: QuotaInfo, // yalnızca 429'da dolu
   ) {
     super(message);
   }
@@ -50,22 +52,29 @@ async function callGemini(
     if (res.ok) return res.json();
 
     const text = await res.text();
-    const retryable = res.status === 429 || res.status >= 500;
-    let waitMs = 1500 * 2 ** attempt;
-    const m = text.match(/"retryDelay":\s*"(\d+(?:\.\d+)?)s"/);
-    if (m) waitMs = Math.ceil(Number(m[1]) * 1000) + 300;
+    const quota = res.status === 429 ? parseQuota(text, path.replace(/^models\/|:.*$/g, "")) : undefined;
+    // Günlük limit dolduysa tekrar denemek işe yaramaz.
+    const retryable = quota ? quota.kind === "minute" || quota.kind === "unknown" : res.status >= 500;
+    const waitMs = quota?.retry_after_s != null ? quota.retry_after_s * 1000 + 300 : 1500 * 2 ** attempt;
     if (!retryable || attempt + 1 >= maxAttempts || Date.now() + waitMs > deadline - 3000) {
-      throw new GeminiError(res.status, `Gemini API hatası ${res.status}: ${text.slice(0, 300)}`);
+      throw new GeminiError(res.status, `Gemini API hatası ${res.status}: ${quota ? quotaText(quota) : text.slice(0, 300)}`, quota);
     }
     await sleep(waitMs);
   }
 }
 
-/** Metinleri vektöre çevirir (toplu, 100'erli gruplar halinde). */
-export async function embedTexts(texts: string[], taskType: TaskType): Promise<number[][]> {
+/**
+ * Metinleri vektöre çevirir (toplu, 25'erli gruplar halinde: tek istek ücretsiz dakika limitini tek başına doldurmasın).
+ * `deadline` verilirse dakika limiti dolduğunda o ana kadar bekleyip devam eder.
+ */
+export async function embedTexts(
+  texts: string[],
+  taskType: TaskType,
+  opts: { maxAttempts?: number; deadline?: number } = {},
+): Promise<number[][]> {
   const out: number[][] = [];
-  for (let i = 0; i < texts.length; i += 100) {
-    const batch = texts.slice(i, i + 100);
+  for (let i = 0; i < texts.length; i += 25) {
+    const batch = texts.slice(i, i + 25);
     const data = await callGemini(`models/${config.embeddingModel}:batchEmbedContents`, {
       requests: batch.map((t) => ({
         model: `models/${config.embeddingModel}`,
@@ -73,7 +82,7 @@ export async function embedTexts(texts: string[], taskType: TaskType): Promise<n
         taskType,
         outputDimensionality: config.embeddingDim,
       })),
-    });
+    }, opts);
     for (const e of data.embeddings ?? []) out.push(normalize(e.values));
   }
   return out;

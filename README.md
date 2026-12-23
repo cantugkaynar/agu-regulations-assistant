@@ -218,7 +218,7 @@ Diğer komutlar: `npm run build`, `npm run lint`, `npm run typecheck`, `npm run 
 | Sorun | Çözüm |
 |---|---|
 | Ana sayfada "Kurulum eksik" uyarısı | Vercel'de ortam değişkenlerini ekleyip **Redeploy** edin. |
-| "Gemini API hatası 429" | Ücretsiz katman dakika/gün limiti doldu. Biraz bekleyin. Değerlendirmede istekler arası bekleme var; gerekirse `EVAL_DELAY_MS=8000`. |
+| "Gemini API hatası 429" | Ücretsiz katman dakika/gün limiti doldu; mesaj hangisi olduğunu yazar. `/admin` sayfasındaki "Belgeleri yenile ve testleri çalıştır" dakikalık limitte bekleyip sürer, günlük limitte durur ve sonra kaldığı yerden devam eder. Değerlendirmede istekler arası bekleme var; gerekirse `EVAL_DELAY_MS=8000`. |
 | "Gemini API hatası 404 model not found" | `GEMINI_CHAT_MODEL` değerini [güncel model listesine](https://ai.google.dev/gemini-api/docs/models) göre değiştirin (ör. `gemini-3.1-flash-lite`). |
 | "match_chunks" hatası | SQL migration çalıştırılmamış. Adım 1'i tekrar yapın. |
 | Kayıt sonrası giriş olmuyor ("Email not confirmed") | Maildeki linke tıklayın veya Supabase'de "Confirm email"i kapatın; Authentication → Users'dan kullanıcıyı elle onaylayabilirsiniz. |
