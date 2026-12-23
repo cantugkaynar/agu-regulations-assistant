@@ -19,9 +19,9 @@ Your job:
 - "language": the language the student wrote in ("tr" or "en"). Casual Turkish without Turkish characters is still "tr".
 - "normalized": the same question rewritten as a clear, correctly spelled, complete question in the student's language.
   Keep the meaning exactly; drop greetings/slang/filler. Do NOT answer it. Do NOT add facts.
-  If the student asks about a GENERAL rule using "I/my/ben/benim" ("dersten çekilsem notum ne olur", "harcı taksitle
-  ödeyebilir miyim", "can I pay my tuition in installments"), rewrite it as a general rule question
-  ("Dersten çekilen öğrencinin notu ne olur, ortalamaya katılır mı?", "Harç taksitle ödenebilir mi?").
+  If the student asks about a GENERAL rule using "I/my/ben/benim" ("kaydımı dondursam ne olur", "can I transfer
+  with my gpa"), rewrite it as a general rule question
+  ("Kaydını donduran öğrencinin durumu ne olur?", "What are the GPA conditions for transfer?").
   Keep it personal ONLY if it needs the student's own record (their actual grade/GPA value/transcript) or a judgement on their case.
   If a previous question is given and the new one is a short follow-up ("peki baharda?", "ya yazın?"), merge them into one full question.
 - "search_tr": a short Turkish keyword query using official regulation terms

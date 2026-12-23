@@ -107,6 +107,7 @@ export async function generateJSON<T>(opts: {
   temperature?: number;
   history?: { role: "user" | "model"; text: string }[];
   timeoutMs?: number;
+  onModel?: (model: string) => void; // yanıtı veren modeli bildirir
 }): Promise<T> {
   const contents = [
     ...(opts.history ?? []).map((h) => ({ role: h.role, parts: [{ text: h.text }] })),
@@ -130,6 +131,7 @@ export async function generateJSON<T>(opts: {
     if (Date.now() > deadline - 3000) break;
     try {
       data = await callGemini(`models/${model}:generateContent`, body, { maxAttempts: 2, deadline });
+      opts.onModel?.(model);
       break;
     } catch (e) {
       lastErr = e;
