@@ -15,6 +15,9 @@ export type Source = {
 
 export const SOURCES = (sourcesJson as Source[]).filter((s) => s.enabled !== false);
 
+/** Artık kullanılmayan belgeler (enabled: false); veritabanında kaldıysa silinebilir. */
+export const RETIRED_SLUGS = (sourcesJson as Source[]).filter((s) => s.enabled === false).map((s) => s.slug);
+
 export function sourceUrl(s: Source): string {
   if (s.url_encoded) return s.url_encoded;
   return encodeURI(s.url ?? "");

@@ -126,7 +126,8 @@ export default function EvalPanel({ canRun }: { canRun: boolean }) {
           <p className="text-sm text-gray-500">
             {testset.filter((t) => t.type === "answerable").length} cevaplanabilir +{" "}
             {testset.filter((t) => t.type === "refuse").length} reddedilmesi gereken soru. Cevaplar LLM hakem (LLM-as-judge)
-            ile ekibin doğruladığı beklenen cevaplara göre puanlanır.
+            ile beklenen cevaplara göre puanlanır. Ekip üyelerinin elle onayladığı beklenen cevap:{" "}
+            {testset.filter((t) => t.verified).length}/{testset.length}.
           </p>
         </div>
         <div className="flex gap-2">

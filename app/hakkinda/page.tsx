@@ -105,8 +105,8 @@ export default async function AboutPage() {
           <li><b>Arayüz ve barındırma:</b> Next.js, Vercel</li>
           <li>
             <b>Geliştirme sürecinde yapay zekâ kullanımı:</b> Uygulamanın kodu ekip tarafından yapay zekâ kodlama asistanı
-            (Claude) desteğiyle yazılmıştır. Belge seçimi, test setinin doğrulanması, değerlendirme ve tüm nihai kararlar ekip
-            üyelerine aittir.
+            (Claude) desteğiyle yazılmıştır. Test seti yapay zekâ ile hazırlanmış ve resmi belgelerle karşılaştırılmıştır; ekip
+            üyelerinin elle onayı ayrıca kaydedilir. Tüm nihai kararlar ekip üyelerine aittir.
           </li>
           <li>
             Sorularınız cevap üretmek için Google Gemini API&apos;sine gönderilir. Bu yüzden kişisel veri yazmayınız (
