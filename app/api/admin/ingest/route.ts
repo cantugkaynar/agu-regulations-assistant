@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin, jsonError } from "@/lib/api";
 import { SOURCES, ingestSource } from "@/lib/ingest";
+import { GeminiError } from "@/lib/gemini";
 import { RETIRED_SLUGS } from "@/lib/sources";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
@@ -18,6 +19,9 @@ export async function POST(req: Request) {
     const result = await ingestSource(createSupabaseAdmin(), source, (m) => logs.push(m));
     return NextResponse.json({ ok: true, result, logs });
   } catch (e) {
+    if (e instanceof GeminiError && e.quota) {
+      return NextResponse.json({ ok: false, error: e.message, quota: e.quota, logs }, { status: 429 });
+    }
     return NextResponse.json(
       {
         ok: false,

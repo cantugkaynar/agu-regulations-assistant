@@ -4,7 +4,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import testsetJson from "../data/eval/testset.json";
 import gunlukJson from "../data/eval/testset_gunluk.json";
 import { config } from "./config";
-import { generateJSON } from "./gemini";
+import { GeminiError, generateJSON } from "./gemini";
+import type { QuotaInfo } from "./quota";
 import { answerQuestion } from "./rag";
 
 export type TestItem = {
@@ -43,6 +44,7 @@ export type EvalResult = {
   judge_note: string;
   latency_ms: number;
   error?: string;
+  quota?: QuotaInfo; // hata Gemini limitinden geldiyse: soru ölçülmedi, sonra tekrar denenebilir
 };
 
 const JUDGE_SCHEMA = {
@@ -152,6 +154,7 @@ export async function evaluateItem(supabase: SupabaseClient, item: TestItem): Pr
       judge_note: "Hata",
       latency_ms: 0,
       error: e instanceof Error ? e.message : String(e),
+      ...(e instanceof GeminiError && e.quota ? { quota: e.quota } : {}),
     };
   }
 }

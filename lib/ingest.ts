@@ -66,7 +66,13 @@ export function chunkSource(s: Source, text: string): Chunk[] {
 
 export type IngestResult = { slug: string; title: string; chunks: number; chars: number };
 
-/** Bir belgeyi baştan yükler (eski parçaları siler). */
+// Dakika limiti dolarsa beklemeye ayrılan süre (route'larda maxDuration 300 sn; indirme ve yazma için pay bırakır).
+const EMBED_BUDGET_MS = 200_000;
+
+/**
+ * Bir belgeyi baştan yükler. Vektörler veritabanına dokunmadan önce hesaplanır ve eski parçalar
+ * ancak yenileri yazıldıktan sonra silinir; yarıda kalan yükleme canlı belgeyi boş bırakmaz.
+ */
 export async function ingestText(
   admin: SupabaseClient,
   s: Source,
@@ -81,7 +87,11 @@ export async function ingestText(
   const embedInputs = chunks.map(
     (c) => `${s.title}${c.article ? ` — ${c.article}` : ""}${c.heading && c.heading !== c.article ? ` (${c.heading})` : ""}\n${c.content}`,
   );
-  const vectors = await embedTexts(embedInputs, "RETRIEVAL_DOCUMENT");
+  const vectors = await embedTexts(embedInputs, "RETRIEVAL_DOCUMENT", {
+    maxAttempts: 6,
+    deadline: Date.now() + EMBED_BUDGET_MS,
+  });
+  if (vectors.length !== chunks.length) throw new Error(`${s.slug}: ${chunks.length} parça için ${vectors.length} vektör döndü.`);
 
   const { data: doc, error: docErr } = await admin
     .from("documents")
@@ -103,9 +113,6 @@ export async function ingestText(
     .single();
   if (docErr) throw new Error(`documents yazılamadı: ${docErr.message}`);
 
-  const { error: delErr } = await admin.from("chunks").delete().eq("document_id", doc.id);
-  if (delErr) throw new Error(`eski parçalar silinemedi: ${delErr.message}`);
-
   const rows = chunks.map((c, i) => ({
     document_id: doc.id,
     chunk_index: i,
@@ -114,10 +121,18 @@ export async function ingestText(
     content: c.content,
     embedding: JSON.stringify(vectors[i]),
   }));
+  const newIds: number[] = [];
   for (let i = 0; i < rows.length; i += 200) {
-    const { error } = await admin.from("chunks").insert(rows.slice(i, i + 200));
-    if (error) throw new Error(`chunks yazılamadı: ${error.message}`);
+    const { data, error } = await admin.from("chunks").insert(rows.slice(i, i + 200)).select("id");
+    if (error) {
+      if (newIds.length) await admin.from("chunks").delete().in("id", newIds);
+      throw new Error(`chunks yazılamadı: ${error.message}`);
+    }
+    newIds.push(...data.map((d) => d.id));
   }
+  // Parça id'leri artan sırada verilir: bu yüklemeden küçük id'li olanlar eski sürümdür.
+  const { error: delErr } = await admin.from("chunks").delete().eq("document_id", doc.id).lt("id", Math.min(...newIds));
+  if (delErr) throw new Error(`eski parçalar silinemedi: ${delErr.message}`);
   log(`${s.slug}: tamam ✔`);
   return { slug: s.slug, title: s.title, chunks: chunks.length, chars: text.length };
 }

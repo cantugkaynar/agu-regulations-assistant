@@ -356,7 +356,7 @@ export default function AdminPanel() {
         )}
       </section>
 
-      <RefreshSection slugs={stats.sources.map((s) => s.slug)} onDocsChanged={load} />
+      <RefreshSection sources={stats.sources} onDocsChanged={load} />
 
       <DiagnosticsSection />
 
