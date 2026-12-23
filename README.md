@@ -54,11 +54,10 @@ Supabase (PostgreSQL + Auth + pgvector, AB/Paris)
 
 | Belge | Kaynak |
 |---|---|
-| AGÜ Lisans Eğitim Öğretim ve Sınav Yönetmeliği (RG 21.12.2020/31341) | oidb-tr.agu.edu.tr |
-| Lisans Yönetmeliği Değişikliği (RG 05.07.2025/32947) | Resmî Gazete metninin yayımı |
+| AGÜ Lisans Eğitim Öğretim ve Sınav Yönetmeliği (RG 21.12.2020/31341; 18.04.2022, 05.07.2025 ve 14.12.2026 değişiklikleri işlenmiş güncel metin) | oidb-tr.agu.edu.tr |
 | 2026–2027 Akademik Takvim | oidb-en.agu.edu.tr |
 | Öğrenci İşleri SSS (FAQ) | oidb-en.agu.edu.tr |
-| Değişim Programları Yönergesi | agu.edu.tr |
+| Değişim Programları Yönergesi | oidb-tr.agu.edu.tr |
 | Çift Anadal (ÇAP) Yönergesi | oidb-en.agu.edu.tr |
 | Yandal Yönergesi | oidb-en.agu.edu.tr |
 | Muafiyet, Ders Saydırma ve İntibak Yönergesi | oidb-tr.agu.edu.tr |
@@ -178,7 +177,7 @@ Doğruluk ve halüsinasyon **LLM-as-judge** ile ölçülür: ikinci bir Gemini �
 ### ⚠️ Ekip görevi: test setini manuel doğrulayın
 Proje gereği test seti **manuel doğrulanmış** olmalı. Her sorunun `expected_answer`, `expected_source` ve `expected_article` alanlarını resmi PDF'le karşılaştırın, doğruysa `"verified": true` yapın; yanlışsa düzeltin. Kendi anket sorularınızı da aynı formatta ekleyebilirsiniz. Bu işi ekip üyeleri arasında bölüp Team Log'a yazabilirsiniz.
 
-> Not: Lisans Yönetmeliğinin 21, 25(10), 29(2), 33(2), 34(1)(a), 37, 38 ve 43. maddeleri 05.07.2025 tarihli değişiklikle güncellendi. Test seti bilinçli olarak bu değişen fıkralara dayanmayan sorular içerir; değişiklik metni de bilgi tabanında olduğu için asistan güncel hükmü gösterir.
+> Not: Test seti 23.12.2026'da yapay zekâ (Claude) ile güncel resmi metinlere göre kontrol edildi ve 13 beklenen cevap düzeltildi. Bu bir insan doğrulaması değildir; ekip üyeleri kendi kontrollerini yapınca `verified: true` yazmalıdır. Yönetmelik yeniden değişirse [ÖİDB yönetmelik sayfasındaki](https://oidb-tr.agu.edu.tr/yoenetmelik) güncel PDF bağlantısını `data/sources.json` dosyasına yazın, belgeyi yeniden yükleyin ve ilgili soruları tekrar kontrol edin.
 
 ---
 

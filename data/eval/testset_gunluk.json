@@ -5,7 +5,7 @@
     "type": "answerable",
     "category": "günlük dil",
     "question": "kanka finaller ne zmn bu donem",
-    "expected_answer": "2026-2027 güz dönemi final sınavları 11–20 Ocak 2027 tarihleri arasındadır.",
+    "expected_answer": "2026-2027 güz dönemi final sınavları lisans ve hazırlık programlarında 11–20 Ocak 2027 tarihleri arasındadır (lisansüstü: 9–10 Ocak 2027).",
     "expected_source": "akademik-takvim-2026-2027",
     "expected_article": null,
     "verified": false
@@ -82,7 +82,7 @@
     "type": "answerable",
     "category": "günlük dil",
     "question": "ortalamam 2.5 ustu fazladan kac akts alabilirim",
-    "expected_answer": "En fazla 15 AKTS fazla ders alınabilir.",
+    "expected_answer": "Normal yük 32 AKTS'dir. Talep ve danışman onayıyla ortalaması en az 2.30 olan toplam 38 AKTS'ye (6 fazla), en az 2.70 olan toplam 45 AKTS'ye (13 fazla) kadar alabilir. Yani 2.50–2.69 arası için sınır 38, 2.70 ve üzeri için 45 AKTS'dir.",
     "expected_source": "lisans-yonetmeligi",
     "expected_article": "MADDE 19",
     "verified": false
@@ -126,7 +126,7 @@
     "type": "answerable",
     "category": "günlük dil",
     "question": "cap yapmak istiyom ortalama kac olmali",
-    "expected_answer": "Genel not ortalaması en az 3.20 ve sınıfın ilk %20'sinde olmak gerekir.",
+    "expected_answer": "Genel not ortalaması en az 3.20 olmalı ve o yarıyıla kadar alınan tüm derslerden en az C veya S alınmış olmalıdır. Ayrıca öğrenci sınıfının ilk %20'sinde olmalı; değilse puanı, çift anadal yapılacak programın ilgili yıldaki taban puanından az olmamalıdır.",
     "expected_source": "cap-yonergesi",
     "expected_article": "MADDE 7",
     "verified": false
@@ -137,7 +137,7 @@
     "type": "answerable",
     "category": "günlük dil",
     "question": "erasmusa basvurmak icin ortalama sarti var mi",
-    "expected_answer": "Lisans öğrencileri için en az 2.20/4.00 ortalama ve en az bir tamamlanmış yarıyıl gerekir.",
+    "expected_answer": "Evet. Lisans öğrencileri için en az 2.20/4.00 ortalama ve en az bir yarıyıl programa devam etmiş olmak gerekir.",
     "expected_source": "degisim-programlari-yonergesi",
     "expected_article": "MADDE 6",
     "verified": false
