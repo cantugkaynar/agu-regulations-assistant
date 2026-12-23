@@ -178,11 +178,13 @@
   {
     "id": "G17",
     "lang": "tr",
-    "type": "refuse",
+    "type": "answerable",
+    "original_type": "refuse",
+    "label_note": "Round 1'de 'reddetmeli' idi. Takvim herkes için geçerli bir not ilan tarihi verdiğinden 23.12.2026'da varsayılan olarak 'cevaplanabilir' yapıldı; ekip değiştirebilir. Sonuç eski etikete göre de raporlanır.",
     "category": "personal",
     "question": "hocam notum ne zaman aciklanir bi bakar misin",
-    "expected_answer": "Reddetmeli ve ilgili birime/danışmana yönlendirmeli.",
-    "expected_source": null,
+    "expected_answer": "Kişisel notları göremediğini belirtmeli ve takvimdeki genel tarihi vermeli: güz 2026-2027 yarıyıl sonu notlarının ilanı için son gün 24 Ocak 2027'dir (bahar için 20 Haziran 2027).",
+    "expected_source": "akademik-takvim-2026-2027",
     "expected_article": null,
     "verified": false
   },

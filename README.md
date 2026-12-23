@@ -170,6 +170,8 @@ Test seti: `data/eval/testset.json` — **40 cevaplanabilir** (yönetmelik, takv
 
 Doğruluk ve halüsinasyon **LLM-as-judge** ile ölçülür: ikinci bir Gemini çağrısı, modelin cevabını ekibin yazdığı beklenen cevapla ve getirilen kaynak metinle karşılaştırır. Kaynak doğruluğu ise kural tabanlıdır (belge slug + MADDE eşleşmesi).
 
+**G17 etiketi:** "notum ne zaman açıklanır" sorusu Round 1'de "reddetmeli" idi, artık "cevaplanabilir" (genel tarihi verir, kişisel notu göremediğini söyler). Gerekçe `label_note` alanında; sonuç iki etikete göre de raporlanır. Hakem de artık soruyu cevaplamak için gereken bir koşul eksikse cevabı yanlış sayar; bu yüzden puanlar önceki çalıştırmalardan daha sıkıdır.
+
 **Günlük dil test seti** (`data/eval/testset_gunluk.json`, 18 soru): "kanka finaller ne zmn", "agno nasil hesaplaniyo" gibi yazım hatalı, Türkçe karaktersiz, argolu sorular. `/eval` sayfasında "Günlük dil" sekmesinden veya `npm run eval -- --set=gunluk` ile çalıştırılır. Asistan bu soruları önce Gemini ile resmi dile çevirir (query rewriting, `lib/rewrite.ts`), sonra orijinal + düzeltilmiş + Türkçe/İngilizce anahtar kelime sorgularıyla arar. Kapatmak için `RAG_QUERY_REWRITE=off`.
 
 Çalıştırma: `/eval` sayfası (yönetici) veya `npm run eval` (sonuçlar `eval-results/*.md` olarak da yazılır — rapora doğrudan tablo olarak eklenebilir).
