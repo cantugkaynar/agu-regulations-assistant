@@ -2,11 +2,11 @@
   {
     "slug": "lisans-yonetmeligi",
     "title": "AGÜ Lisans Eğitim Öğretim ve Sınav Yönetmeliği",
-    "url": "https://oidb-tr.agu.edu.tr/uploads/yonetmelik_yonerge/LİSANS.pdf",
+    "url_encoded": "https://oidb-tr.agu.edu.tr/uploads/yonetmelik_yonerge/2026/14.12.2026%20Lisans%20Y%C3%B6netmelik%20(2).pdf",
     "format": "pdf",
     "doc_type": "regulation",
     "language": "tr",
-    "published_at": "Resmî Gazete 21.12.2020, sayı 31341"
+    "published_at": "Resmî Gazete 21.12.2020, sayı 31341; son değişiklik 14.12.2026, sayı 33460"
   },
   {
     "slug": "lisans-yonetmeligi-degisiklik-2025",
@@ -16,7 +16,8 @@
     "doc_type": "regulation",
     "language": "tr",
     "published_at": "Resmî Gazete 05.07.2025, sayı 32947",
-    "note": "Resmî Gazete metninin birebir yayımı. Resmî Gazete PDF'ini data/local klasörüne koyarsanız bu kaydı enabled:false yapabilirsiniz."
+    "note": "Bu değişiklik güncel lisans yönetmeliği metnine işlendiği için artık yüklenmiyor.",
+    "enabled": false
   },
   {
     "slug": "akademik-takvim-2026-2027",
@@ -39,11 +40,11 @@
   {
     "slug": "degisim-programlari-yonergesi",
     "title": "AGÜ Değişim Programları Yönergesi",
-    "url_encoded": "https://flnsw4.agu.edu.tr/uploads/Instructions/Deg%CC%86is%CC%A7im_Programlar%C4%B1_Yo%CC%88nergesi.pdf",
+    "url_encoded": "https://oidb-tr.agu.edu.tr/uploads/yonetmelik_yonerge/2023/ABDULLAH%20G%C3%9CL%20%C3%9CN%C4%B0VERS%C4%B0TES%C4%B0%20DE%C4%9E%C4%B0%C5%9E%C4%B0M%20PROGRAMLARI%20Y%C3%96NERGES%C4%B0.pdf",
     "format": "pdf",
     "doc_type": "directive",
     "language": "tr",
-    "published_at": "Senato 22.04.2020, karar 15.02"
+    "published_at": "Senato 22.04.2020, karar 2020.15.02; değişiklik 25.01.2023, karar 2023.03.02"
   },
   {
     "slug": "cap-yonergesi",
@@ -66,19 +67,19 @@
   {
     "slug": "muafiyet-intibak-yonergesi",
     "title": "AGÜ Muafiyet, Ders Saydırma ve İntibak Yönergesi",
-    "url": "https://oidb-tr.agu.edu.tr/uploads/yonetmelik_yonerge/Muafiyet, Ders Saydırma ve İntibak Yönergesi.pdf",
+    "url_encoded": "https://oidb-tr.agu.edu.tr/uploads/yonerge/2026/15.05.2026%20tarihli%20Muafiyet%20Ders%20Sayd%C4%B1rma%20ve%20%C4%B0ntibak%20Y%C3%B6nergesi.pdf",
     "format": "pdf",
     "doc_type": "directive",
     "language": "tr",
-    "published_at": "oidb-tr.agu.edu.tr"
+    "published_at": "Senato 22.02.2023, karar 2023.07.02; değişiklik 13.05.2026, karar 2026.15.02"
   },
   {
     "slug": "hazirlik-yonetmeligi",
     "title": "AGÜ Yabancı Diller Yüksekokulu İngilizce Hazırlık Programı Eğitim-Öğretim ve Sınav Yönetmeliği",
-    "url": "https://oidb-tr.agu.edu.tr/uploads/yonetmelik_yonerge/HAZIRLIK.pdf",
+    "url_encoded": "https://oidb-tr.agu.edu.tr/uploads/yonetmelik_yonerge/2024/Abdullah%20G%C3%BCl%20%C3%9Cniversitesi%20Yabanc%C4%B1%20Diller%20Y%C3%BCksekokulu%20%C4%B0ngilizce%20Haz%C4%B1rl%C4%B1k%20Program%C4%B1%20E%C4%9Fitim-%C3%96%C4%9Fretim%20ve%20S%C4%B1nav%20Y%C3%B6netmeli%C4%9Fi.pdf",
     "format": "pdf",
     "doc_type": "regulation",
     "language": "tr",
-    "published_at": "oidb-tr.agu.edu.tr"
+    "published_at": "Resmî Gazete 10.12.2019, sayı 30974; değişiklik 26.08.2024, sayı 32644"
   }
 ]

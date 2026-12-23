@@ -5,7 +5,7 @@
     "type": "answerable",
     "category": "ders yükü",
     "question": "Bir yarıyılda normal ders yükü kaç AKTS'dir?",
-    "expected_answer": "Normal ders yükü yarıyılda 30 AKTS'dir (yıllık 60 AKTS).",
+    "expected_answer": "Normal ders yükü yarıyılda 32 AKTS'dir (öğretim planı yıllık 60 AKTS üzerinden düzenlenir).",
     "expected_source": "lisans-yonetmeligi",
     "expected_article": "MADDE 19",
     "verified": false
@@ -16,7 +16,7 @@
     "type": "answerable",
     "category": "ders yükü",
     "question": "Genel not ortalaması 2.50 ve üzeri olan bir öğrenci bir yarıyılda normal yükün üzerine en fazla kaç AKTS ders alabilir?",
-    "expected_answer": "En fazla 15 AKTS fazla ders alabilir.",
+    "expected_answer": "Güncel yönetmelikte 2,50 eşiği yoktur. Normal yük 32 AKTS'dir; öğrencinin talebi ve danışman onayıyla genel not ortalaması en az 2,30 olan toplam en fazla 38 AKTS (6 AKTS fazla), en az 2,70 olan toplam en fazla 45 AKTS (13 AKTS fazla) alabilir.",
     "expected_source": "lisans-yonetmeligi",
     "expected_article": "MADDE 19",
     "verified": false
@@ -27,7 +27,7 @@
     "type": "answerable",
     "category": "course load",
     "question": "If my cumulative GPA is at least 2.00, how many extra ECTS can I take above the normal load?",
-    "expected_answer": "Students with a GPA of at least 2.00 may take up to 8 extra ECTS.",
+    "expected_answer": "A GPA of 2.00 alone gives no extra credits. The normal load is 32 ECTS; with the student's request and the advisor's approval it can be raised to at most 38 ECTS in total if the GPA is at least 2.30, and to at most 45 ECTS in total if it is at least 2.70.",
     "expected_source": "lisans-yonetmeligi",
     "expected_article": "MADDE 19",
     "verified": false
@@ -181,7 +181,7 @@
     "type": "answerable",
     "category": "onur",
     "question": "Yüksek onur öğrencisi olmak için yarıyıl ortalaması kaç olmalı?",
-    "expected_answer": "Yarıyıl not ortalaması 3.50–4.00 olan öğrenci yüksek onur, 3.00–3.49 olan onur öğrencisidir (azami süre içinde, en az üç ortalamaya katılan dersle).",
+    "expected_answer": "Yarıyıl not ortalaması 3.50–4.00 olan öğrenci yüksek şeref (high honor), 3.00–3.49 olan şeref (honor) öğrencisidir. Koşullar: genel not ortalaması en az 2.00, o yarıyılda başarısız not yok, azami süre içinde ve ortalamaya katılan en az üç ders alınmış.",
     "expected_source": "lisans-yonetmeligi",
     "expected_article": "MADDE 31",
     "verified": false
@@ -247,7 +247,7 @@
     "type": "answerable",
     "category": "language",
     "question": "What is the language of instruction at AGÜ undergraduate programs?",
-    "expected_answer": "English (some courses may be taught in Turkish or another language as decided by the Senate).",
+    "expected_answer": "English. The Senate determines the courses that must be taught in Turkish or another language.",
     "expected_source": "lisans-yonetmeligi",
     "expected_article": "MADDE 5",
     "verified": false
@@ -302,7 +302,7 @@
     "type": "answerable",
     "category": "takvim",
     "question": "2026-2027 güz dönemi final sınavları hangi tarihlerde?",
-    "expected_answer": "Güz final sınavları 11–20 Ocak 2027 tarihleri arasındadır.",
+    "expected_answer": "Lisans ve hazırlık programlarının güz final sınavları 11–20 Ocak 2027 tarihleri arasındadır (lisansüstü: 9–10 Ocak 2027).",
     "expected_source": "akademik-takvim-2026-2027",
     "expected_article": null,
     "verified": false
@@ -390,9 +390,9 @@
     "type": "answerable",
     "category": "exemption",
     "question": "How do I apply for a course exemption?",
-    "expected_answer": "Submit a petition to your department with the transcript from your previous institution and a document describing the course contents.",
-    "expected_source": "oidb-sss",
-    "expected_article": null,
+    "expected_answer": "Submit a petition to your department head's office with your transcript and approved course contents from your previous institution, by the end of the add-drop period of the semester (within ten working days of registration if you registered after classes began). Late applications are not accepted.",
+    "expected_source": "muafiyet-intibak-yonergesi",
+    "expected_article": "MADDE 5",
     "verified": false
   },
   {
@@ -412,7 +412,7 @@
     "type": "answerable",
     "category": "değişim",
     "question": "Değişim programına başvurmak için lisans öğrencisinin not ortalaması en az kaç olmalı?",
-    "expected_answer": "En az bir yarıyılı tamamlamış ve not ortalaması en az 2.20/4.00 olmalıdır; hazırlık öğrencileri başvuramaz.",
+    "expected_answer": "Not ortalaması en az 2.20/4.00 olmalı ve öğrenci en az bir yarıyıl programına devam etmiş olmalıdır; hazırlık öğrencileri başvuramaz.",
     "expected_source": "degisim-programlari-yonergesi",
     "expected_article": "MADDE 6",
     "verified": false
@@ -423,7 +423,7 @@
     "type": "answerable",
     "category": "çift anadal",
     "question": "Çift anadal programına başvurmak için not ortalaması şartı nedir?",
-    "expected_answer": "Genel not ortalamasının en az 3.20 olması ve sınıfında ilk %20'de olması (değilse önceki yılın taban puanını sağlaması) gerekir.",
+    "expected_answer": "Genel not ortalaması en az 3.20 olmalı ve o yarıyıla kadar alınan tüm derslerden en az C veya S alınmış olmalıdır. Ayrıca öğrenci sınıfının ilk %20'sinde olmalı; değilse puanı, çift anadal yapılacak programın ilgili yıldaki taban puanından az olmamalıdır.",
     "expected_source": "cap-yonergesi",
     "expected_article": "MADDE 7",
     "verified": false
