@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import RefreshSection from "./RefreshSection";
 
 type Stats = {
   sources: { slug: string; title: string; url: string; doc_type: string }[];
@@ -354,6 +355,8 @@ export default function AdminPanel() {
           <pre className="mt-3 max-h-56 overflow-auto rounded-lg bg-gray-900 p-3 text-xs text-gray-100">{log.join("\n")}</pre>
         )}
       </section>
+
+      <RefreshSection slugs={stats.sources.map((s) => s.slug)} onDocsChanged={load} />
 
       <DiagnosticsSection />
 

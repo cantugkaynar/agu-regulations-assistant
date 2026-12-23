@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin, jsonError } from "@/lib/api";
 import { SOURCES, ingestSource } from "@/lib/ingest";
+import { RETIRED_SLUGS } from "@/lib/sources";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
 export const maxDuration = 300;
@@ -27,4 +28,14 @@ export async function POST(req: Request) {
       { status: 502 },
     );
   }
+}
+
+/** sources.json'da enabled:false olan eski belgeleri (ve parçalarını) veritabanından siler. Başka belgeye dokunmaz. */
+export async function DELETE() {
+  const auth = await requireAdmin();
+  if ("error" in auth) return auth.error;
+  if (!RETIRED_SLUGS.length) return NextResponse.json({ ok: true, deleted: [] });
+  const { data, error } = await createSupabaseAdmin().from("documents").delete().in("slug", RETIRED_SLUGS).select("slug");
+  if (error) return jsonError(error.message, 500);
+  return NextResponse.json({ ok: true, deleted: (data ?? []).map((d) => d.slug) });
 }
