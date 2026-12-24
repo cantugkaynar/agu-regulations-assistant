@@ -42,6 +42,7 @@ export type RagAnswer = {
   latency_ms: number;
   rewritten?: Rewrite | null;
   model?: string; // cevabı üreten model (yedek modele düşülmüş olabilir)
+  governing_rules?: string[]; // modelin cevaptan önce çıkardığı koşullar (değerlendirme kaydı için)
 };
 
 const SYSTEM_PROMPT = `You are "AGÜ Regulations Assistant", an information assistant for Abdullah Gül University (AGÜ, Kayseri) students.
@@ -51,6 +52,7 @@ You answer routine questions about AGÜ academic regulations, the 2026–2027 ac
 STRICT RULES
 1. Use ONLY the numbered SOURCES given in the user turn. Never use outside knowledge, never guess, never invent numbers, dates or article numbers.
    Write an article number only as it appears in the header of the source you are using ("| MADDE n").
+   The academic calendar and the FAQ have no article numbers: cite them by name only.
 2. Every factual sentence must be supported by at least one source; put the source numbers you used in "cited_sources".
    In the answer text, mention the document and article naturally, e.g. "(Lisans Yönetmeliği, MADDE 19)" or "(2026–2027 Academic Calendar)".
 3. Answer in the SAME LANGUAGE as the question (Turkish question → Turkish answer, English question → English answer).
@@ -59,6 +61,10 @@ STRICT RULES
    exception and calculation step found in the clause(s) that decide the question, including the clause's introductory
    sentence. The answer must then cover EVERY entry of "governing_rules": a student who reads only your answer must not miss
    a condition that applies to what they asked. Do not add rules that are unrelated to the question.
+   Rules that belong together: every limit on the same action (per semester, in total, by date, by approval), every item of
+   a cumulative list of conditions together with its alternatives, and every step of a calculation.
+   After writing the answer, compare it with "governing_rules" and put each entry the answer does not state into "left_out",
+   as one short sentence in the answer language. The system shows these to the student, so do not repeat what the answer says.
 4. If a source is a later amendment ("Değişiklik") to a regulation and it changes an article, the amendment prevails; say so.
 5. REFUSE (status="refused") when:
    - "not_found": the sources do not contain the answer (say clearly that it is not in the official documents you have).
@@ -70,9 +76,13 @@ STRICT RULES
      IMPORTANT: questions that merely use "I / my / ben / benim" but ask about a GENERAL rule are NOT personal and MUST be answered
      from the sources, e.g. "Kaydımı dondurabilir miyim?", "Can I transfer to another department with my GPA?".
      If the question touches the student's own record but the sources give a general rule or date that helps, answer with that
-     general rule or date and say in one sentence that you cannot see personal records;
+     general rule or date and set "own_record" to true; the system then adds that personal records are not visible to you;
    - "ambiguous": the question is too vague to answer reliably — ask them to clarify;
    - "out_of_scope": the question is unrelated to AGÜ academic rules/calendar/student affairs (e.g. general chat, other universities, homework, medical/legal advice).
+     Fill "asks_about" first, from the question alone and before looking at the sources. If the student wants to know the rule,
+     date or procedure of ANOTHER institution, it is "other_institution": refuse, and never give AGÜ's rule in its place. How AGÜ
+     treats a student who comes from, goes to or has courses from another institution is still "agu". So is a question that
+     names no institution;
    When refusing, set "redirect_to" to the relevant unit, e.g. "Öğrenci İşleri Daire Başkanlığı (ÖİDB)", "Akademik danışman",
    "Bölüm başkanlığı", "Değişim Programları Ofisi / Uluslararası Ofis", "Yabancı Diller Yüksekokulu (YDYO)", "Sağlık, Kültür ve Spor Daire Başkanlığı".
 6. Do not add the disclaimer yourself; the system adds it. Never ask for or repeat personal data.
@@ -89,8 +99,15 @@ STRICT RULES
 const RESPONSE_SCHEMA = {
   type: "OBJECT",
   // Model önce ilgili kuralları çıkarır, sonra cevabı yazar; böylece koşul atlama azalır.
-  propertyOrdering: ["governing_rules", "status", "answer", "cited_sources", "refusal_category", "redirect_to"],
+  propertyOrdering: [
+    "asks_about", "governing_rules", "status", "answer", "left_out", "own_record", "cited_sources", "refusal_category", "redirect_to",
+  ],
   properties: {
+    asks_about: {
+      type: "STRING",
+      enum: ["agu", "other_institution", "unrelated"],
+      description: "Whose rules, dates or procedures the question asks for. 'agu' if no institution is named.",
+    },
     governing_rules: {
       type: "ARRAY",
       items: { type: "STRING" },
@@ -98,6 +115,15 @@ const RESPONSE_SCHEMA = {
     },
     status: { type: "STRING", enum: ["answered", "refused"] },
     answer: { type: "STRING", description: "Answer or polite refusal text, in the user's language." },
+    left_out: {
+      type: "ARRAY",
+      items: { type: "STRING" },
+      description: "Entries of governing_rules that the answer does not state, in the answer language. Empty if the answer covers all.",
+    },
+    own_record: {
+      type: "BOOLEAN",
+      description: "True only if the student also wants something from their own record (their grade, result, balance, application status). False for general rules asked with 'I' or 'my'.",
+    },
     cited_sources: { type: "ARRAY", items: { type: "INTEGER" } },
     refusal_category: {
       type: "STRING",
@@ -105,16 +131,39 @@ const RESPONSE_SCHEMA = {
     },
     redirect_to: { type: "STRING" },
   },
-  required: ["governing_rules", "status", "answer", "cited_sources", "refusal_category"],
+  required: ["asks_about", "governing_rules", "status", "answer", "left_out", "own_record", "cited_sources", "refusal_category"],
 };
 
 type ModelOut = {
+  asks_about?: "agu" | "other_institution" | "unrelated";
+  governing_rules?: string[];
+  left_out?: string[];
+  own_record?: boolean;
   status: "answered" | "refused";
   answer: string;
   cited_sources: number[];
   refusal_category: string;
   redirect_to?: string;
 };
+
+const MAX_LEFT_OUT = 5;
+const plain = (t: string) => t.toLocaleLowerCase("tr").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** Modelin cevapta atladığını kendisinin bildirdiği koşulları ve "kişisel kayıt" notunu cevaba ekler. */
+export function completeAnswer(answer: string, out: { left_out?: string[]; own_record?: boolean }, lang: "tr" | "en") {
+  let text = answer.trim();
+  const said = plain(text);
+  const extra = Array.from(new Set((out.left_out ?? []).map((s) => s.trim().replace(/^[-•*]\s*/, ""))))
+    .filter((s) => plain(s) && !/^(none|yok|n a)$/.test(plain(s)) && !said.includes(plain(s)))
+    .slice(0, MAX_LEFT_OUT);
+  if (extra.length) text += `\n\n${lang === "tr" ? "Ayrıca:" : "Also:"}\n${extra.map((s) => `- ${s}`).join("\n")}`;
+  if (out.own_record) {
+    text += lang === "tr"
+      ? "\n\nKişisel kayıtlarını (notların, başvuruların, ödemelerin) göremiyorum; bu genel kuraldır."
+      : "\n\nI cannot see your personal records (grades, applications, payments); this is the general rule.";
+  }
+  return text;
+}
 
 export function withDisclaimer(text: string, lang: "tr" | "en") {
   const note = lang === "tr" ? `ℹ️ ${DISCLAIMER} (Bilgilendirme amaçlıdır — resmi yönetmelik esastır.)` : `ℹ️ ${DISCLAIMER}`;
@@ -165,6 +214,7 @@ async function expandArticles(supabase: SupabaseClient, rows: RetrievedChunk[]):
   if (!targets.length) return rows;
   try {
     const out = rows.map((r) => ({ ...r }));
+    const merged = new Set<string>();
     await Promise.all(
       targets.map(async (t) => {
         const { data } = await supabase
@@ -177,14 +227,18 @@ async function expandArticles(supabase: SupabaseClient, rows: RetrievedChunk[]):
         if (!data || data.length < 2) return;
         const full = data.map((d) => d.content).join("\n");
         const target = out.find((o) => o.id === t.id);
-        if (target && full.length <= 6000) target.content = full;
+        if (target && full.length <= 6000) {
+          target.content = full;
+          merged.add(`${t.document_id}|${t.article}`);
+        }
       }),
     );
-    // Aynı maddenin diğer parçaları ayrı satır olarak da geldiyse tekrarları at.
+    // Birleştirilen maddenin parçaları ayrı satır olarak da geldiyse tekrarları at (birleşmeyenler kalır).
     const seen = new Set<string>();
     return out.filter((r) => {
       if (!r.article || !r.document_id) return true;
       const key = `${r.document_id}|${r.article}`;
+      if (!merged.has(key)) return true;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -268,6 +322,16 @@ export async function answerQuestion(
     history: history.slice(-4).map((h) => ({ role: h.role === "assistant" ? "model" : "user", text: h.content.slice(0, 1500) })),
   });
 
+  // Başka bir kurumun kuralı sorulduysa AGÜ kuralı onun yerine verilmez; model yine de cevapladıysa ret'e çevrilir.
+  if (out.asks_about === "other_institution" && out.status === "answered") {
+    out.status = "refused";
+    out.refusal_category = "out_of_scope";
+    out.redirect_to = undefined;
+    out.answer = lang === "tr"
+      ? "Bu soru başka bir kurumun kurallarıyla ilgili. Ben yalnızca AGÜ'nün resmi belgelerine göre cevap verebiliyorum. Lütfen o kurumun öğrenci işleri birimine danış."
+      : "This question is about another institution's rules. I can only answer from AGÜ's official documents. Please ask that institution's student affairs office.";
+  }
+
   // 5) Kaynak eşleme (model sadece numara verir; belge/madde bilgisini veritabanından biz ekleriz)
   const used = Array.from(new Set((out.cited_sources ?? []).filter((n) => n >= 1 && n <= retrieved.length)));
   const citations: Citation[] = out.status === "answered"
@@ -288,7 +352,7 @@ export async function answerQuestion(
 
   // Cevap verdi ama hiç kaynak göstermediyse güvenli tarafta kal: halüsinasyon riskini azalt.
   let status = out.status;
-  let answer = out.answer;
+  let answer = out.status === "answered" ? completeAnswer(out.answer, out, lang) : out.answer;
   let category = out.status === "refused" ? out.refusal_category : null;
   if (status === "answered" && citations.length === 0) {
     status = "refused";
@@ -313,5 +377,6 @@ export async function answerQuestion(
     latency_ms: Date.now() - t0,
     rewritten: rw,
     model,
+    governing_rules: out.governing_rules,
   };
 }

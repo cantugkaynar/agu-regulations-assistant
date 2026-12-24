@@ -88,6 +88,11 @@ function splitLong(c: Chunk): Chunk[] {
   );
 }
 
+// Dönem başlığı: satırda dönem adından başka bir şey yok ("FALL SEMESTER", "2026-2027 GÜZ YARIYILI").
+// "Fall Semester Final Exams ... 11 January 2027" gibi olay satırları başlık değildir, bulundukları dönemde kalır.
+const TERM_HEADER_RE =
+  /^(?:20\d\d\s*[-–/]\s*(?:20)?\d\d\s+)?(?:FALL|SPRING|SUMMER|GÜZ|BAHAR|YAZ)\s+(?:SEMESTER|TERM|SCHOOL|YAR[Iı]Y[Iı]L[Iı]|DÖNEM[İi]|OKULU)(?:\s+20\d\d(?:\s*[-–/]\s*(?:20)?\d\d)?)?\s*:?$/i;
+
 /** Takvim, SSS gibi madde içermeyen belgeler için satır bazlı bölme (örtüşmeli). */
 export function chunkGeneric(text: string, size = 1400, overlapLines = 2): Chunk[] {
   const lines = text.split("\n").filter((l) => l.trim());
@@ -103,8 +108,7 @@ export function chunkGeneric(text: string, size = 1400, overlapLines = 2): Chunk
   };
 
   for (const line of lines) {
-    // Bölüm başlıklarını yakala (ör. "FALL SEMESTER", "GÜZ YARIYILI", "Registration")
-    if (/^(FALL|SPRING|SUMMER|GÜZ|BAHAR|YAZ)\b.*(SEMESTER|TERM|SCHOOL|YARIYILI|DÖNEMİ|OKULU)/i.test(line) && line.length < 100) {
+    if (TERM_HEADER_RE.test(line.trim())) {
       flush();
       buf = [];
       section = line;
