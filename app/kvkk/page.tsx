@@ -20,6 +20,7 @@ export default function KvkkPage() {
         <li><b>Hesap verisi:</b> e-posta adresi ve şifrenin tek yönlü şifrelenmiş (hash) hali — giriş yapabilmeniz için.</li>
         <li><b>Sohbet verisi:</b> yazdığınız sorular, asistanın cevapları, isteğe bağlı 👍/👎 geri bildiriminiz.</li>
         <li><b>Hata bildirimleri:</b> &quot;Yanlış cevap bildir&quot; ile gönderdiğiniz rapor (soru, cevap, seçtiğiniz neden ve açıklamanız).</li>
+        <li><b>Ekibe ilettiğiniz sorular:</b> &quot;Bir insana sor&quot; ile gönderdiğiniz soru, asistanın cevabı, notunuz ve ekibin yazdığı cevap. Bunları yalnızca siz ve proje ekibi görür.</li>
         <li><b>KVKK onay zamanı:</b> bu metni onayladığınız tarih.</li>
       </ul>
       <p className="mt-2">
@@ -44,7 +45,7 @@ export default function KvkkPage() {
       <h2 className="mt-6 font-semibold">5. Saklama süresi</h2>
       <ul className="list-disc pl-6">
         <li><b>Sohbetler:</b> son mesajdan itibaren <b>30 gün</b> sonra otomatik olarak silinir (her gece çalışan temizlik görevi).</li>
-        <li><b>Hata bildirimleri:</b> ekip incelemesi için proje süresince (en geç dönem sonu) saklanır.</li>
+        <li><b>Hata bildirimleri ve ekibe iletilen sorular:</b> ekip incelemesi için proje süresince (en geç dönem sonu) saklanır.</li>
         <li><b>Hesap verisi:</b> siz silene kadar veya en geç proje bitiminde silinir.</li>
       </ul>
 

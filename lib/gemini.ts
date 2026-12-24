@@ -9,6 +9,17 @@ type TaskType = "RETRIEVAL_DOCUMENT" | "RETRIEVAL_QUERY";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Kullanıcı "Durdur"a bastığında atılır; tekrar denenmez, yedek modele geçilmez. */
+export class StoppedError extends Error {
+  constructor() {
+    super("Kullanıcı cevabı durdurdu");
+  }
+}
+
+function throwIfStopped(signal?: AbortSignal) {
+  if (signal?.aborted) throw new StoppedError();
+}
+
 export class GeminiError extends Error {
   constructor(
     public status: number,
@@ -26,12 +37,13 @@ export class GeminiError extends Error {
 async function callGemini(
   path: string,
   body: unknown,
-  opts: { maxAttempts?: number; deadline?: number } = {},
+  opts: { maxAttempts?: number; deadline?: number; signal?: AbortSignal } = {},
 ): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any
   if (!config.geminiApiKey) throw new Error("GEMINI_API_KEY tanımlı değil (.env.local veya Vercel ortam değişkeni).");
   const maxAttempts = opts.maxAttempts ?? 4;
   const deadline = opts.deadline ?? Date.now() + 45_000;
   for (let attempt = 0; ; attempt++) {
+    throwIfStopped(opts.signal);
     const controller = new AbortController();
     // Tek denemeyi en fazla 20 sn bekle: takılan istek iptal edilip tekrar / yedek modelle denenir.
     const timer = setTimeout(() => controller.abort(), Math.max(1000, Math.min(20_000, deadline - Date.now())));
@@ -41,10 +53,11 @@ async function callGemini(
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": config.geminiApiKey },
         body: JSON.stringify(body),
-        signal: controller.signal,
+        signal: opts.signal ? AbortSignal.any([controller.signal, opts.signal]) : controller.signal,
       });
     } catch (e) {
       clearTimeout(timer);
+      throwIfStopped(opts.signal);
       if (attempt + 1 < maxAttempts && Date.now() < deadline - 5000) continue; // zaman aşımı → tekrar dene
       throw new GeminiError(504, `Gemini isteği zaman aşımına uğradı (${e instanceof Error ? e.message : e})`);
     }
@@ -70,7 +83,7 @@ async function callGemini(
 export async function embedTexts(
   texts: string[],
   taskType: TaskType,
-  opts: { maxAttempts?: number; deadline?: number } = {},
+  opts: { maxAttempts?: number; deadline?: number; signal?: AbortSignal } = {},
 ): Promise<number[][]> {
   const out: number[][] = [];
   for (let i = 0; i < texts.length; i += 25) {
@@ -108,6 +121,7 @@ export async function generateJSON<T>(opts: {
   history?: { role: "user" | "model"; text: string }[];
   timeoutMs?: number;
   onModel?: (model: string) => void; // yanıtı veren modeli bildirir
+  signal?: AbortSignal; // kullanıcı durdurursa çağrı iptal edilir
 }): Promise<T> {
   const contents = [
     ...(opts.history ?? []).map((h) => ({ role: h.role, parts: [{ text: h.text }] })),
@@ -130,10 +144,11 @@ export async function generateJSON<T>(opts: {
   for (const model of models) {
     if (Date.now() > deadline - 3000) break;
     try {
-      data = await callGemini(`models/${model}:generateContent`, body, { maxAttempts: 2, deadline });
+      data = await callGemini(`models/${model}:generateContent`, body, { maxAttempts: 2, deadline, signal: opts.signal });
       opts.onModel?.(model);
       break;
     } catch (e) {
+      if (e instanceof StoppedError) throw e;
       lastErr = e;
       const status = e instanceof GeminiError ? e.status : 0;
       console.warn(`Gemini modeli ${model} başarısız (${status}), sıradaki deneniyor`);

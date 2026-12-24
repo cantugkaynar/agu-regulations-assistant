@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import RefreshSection from "./RefreshSection";
+import { HANDOFF_REASON, HANDOFF_STATUS_LABELS } from "@/lib/hitl";
 
 type Stats = {
   sources: { slug: string; title: string; url: string; doc_type: string }[];
@@ -37,10 +38,10 @@ const STATUS_LABELS: Record<Report["status"], string> = {
   rejected: "⚪ Reddedildi",
 };
 
-function ReportsSection() {
+/** Tek listeden iki bölüm: öğrencilerin insana aktardığı sorular ve yanlış cevap raporları. */
+function ReviewSections() {
   const [reports, setReports] = useState<Report[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"open" | "all">("open");
 
   async function load() {
     const r = await fetch("/api/admin/reports");
@@ -54,22 +55,49 @@ function ReportsSection() {
   }, []);
 
   async function update(id: string, status: Report["status"], reviewer_note: string | null) {
-    await fetch("/api/admin/reports", {
+    setError(null);
+    const r = await fetch("/api/admin/reports", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, status, reviewer_note }),
     });
+    if (!r.ok) return setError((await r.json().catch(() => ({}))).error ?? "Kaydedilemedi");
     load();
   }
 
-  const shown = (reports ?? []).filter((r) => filter === "all" || r.status === "open");
-  const openCount = (reports ?? []).filter((r) => r.status === "open").length;
+  return (
+    <>
+      {error && <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{error}</div>}
+      <ReviewList
+        title="🙋 İnsana aktarılan sorular"
+        hint="Öğrencilerin ekipten cevap istediği sorular. Yazdığınız cevabı öğrenci kendi sohbetinde görür; dışarıya e-posta gitmez."
+        reports={reports?.filter((r) => r.reason === HANDOFF_REASON) ?? null}
+        onUpdate={update}
+      />
+      <ReviewList
+        title="🚩 Yanlış cevap raporları (insan incelemesi)"
+        hint="Kullanıcıların bildirdiği cevaplar burada incelenir. Hatalı bulunanlar belge/test seti güncellenerek düzeltilir."
+        reports={reports?.filter((r) => r.reason !== HANDOFF_REASON) ?? null}
+        onUpdate={update}
+      />
+    </>
+  );
+}
+
+type OnUpdate = (id: string, s: Report["status"], n: string | null) => void;
+
+function ReviewList({ title, hint, reports, onUpdate }: { title: string; hint: string; reports: Report[] | null; onUpdate: OnUpdate }) {
+  const [filter, setFilter] = useState<"open" | "all">("open");
+  // "İnceleniyor" durumundaki aktarılan soru hâlâ cevap bekliyor, bu yüzden açık sayılır.
+  const isOpen = (r: Report) => r.status === "open" || (r.reason === HANDOFF_REASON && r.status === "reviewed");
+  const shown = (reports ?? []).filter((r) => filter === "all" || isOpen(r));
+  const openCount = (reports ?? []).filter(isOpen).length;
 
   return (
     <section className="rounded-xl border border-gray-200 bg-white p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">
-          🚩 Yanlış cevap raporları (insan incelemesi){" "}
+          {title}{" "}
           {openCount > 0 && <span className="ml-1 rounded-full bg-agu px-2 py-0.5 text-xs text-white">{openCount} açık</span>}
         </h2>
         <div className="flex gap-1 text-xs">
@@ -85,31 +113,32 @@ function ReportsSection() {
         </div>
       </div>
       <p className="mt-1 text-xs text-gray-500">
-        Kullanıcıların bildirdiği cevaplar burada incelenir. Hatalı bulunanlar belge/test seti güncellenerek düzeltilir.
+        {hint}
       </p>
-      {error && <div className="mt-2 rounded bg-amber-50 p-2 text-sm text-amber-800">{error}</div>}
-      {reports && !shown.length && <div className="mt-3 text-sm text-gray-400">Gösterilecek rapor yok.</div>}
+      {reports && !shown.length && <div className="mt-3 text-sm text-gray-400">Gösterilecek kayıt yok.</div>}
       <div className="mt-3 space-y-3">
         {shown.map((r) => (
-          <ReportCard key={r.id} r={r} onUpdate={update} />
+          <ReportCard key={r.id} r={r} onUpdate={onUpdate} />
         ))}
       </div>
     </section>
   );
 }
 
-function ReportCard({ r, onUpdate }: { r: Report; onUpdate: (id: string, s: Report["status"], n: string | null) => void }) {
+function ReportCard({ r, onUpdate }: { r: Report; onUpdate: OnUpdate }) {
+  const isHandoff = r.reason === HANDOFF_REASON;
+  const labels = isHandoff ? HANDOFF_STATUS_LABELS : STATUS_LABELS;
   const [note, setNote] = useState(r.reviewer_note ?? "");
   return (
     <div className="rounded-lg border border-gray-200 p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
         <span>
-          {STATUS_LABELS[r.status]} · <b>{REASON_LABELS[r.reason] ?? r.reason}</b> · {new Date(r.created_at).toLocaleString("tr-TR")}
+          {labels[r.status]} · {!isHandoff && <><b>{REASON_LABELS[r.reason] ?? r.reason}</b> · </>}{new Date(r.created_at).toLocaleString("tr-TR")}
         </span>
       </div>
       {r.question && <div className="mt-2"><b>Soru:</b> {r.question}</div>}
       <details className="mt-1">
-        <summary className="cursor-pointer text-gray-600">Cevabı göster</summary>
+        <summary className="cursor-pointer text-gray-600">{isHandoff ? "Asistanın cevabını göster" : "Cevabı göster"}</summary>
         <div className="mt-1 whitespace-pre-wrap rounded bg-gray-50 p-2 text-xs">{r.answer}</div>
         {!!r.citations?.length && (
           <div className="mt-1 text-xs text-gray-500">
@@ -119,19 +148,31 @@ function ReportCard({ r, onUpdate }: { r: Report; onUpdate: (id: string, s: Repo
       </details>
       {r.comment && <div className="mt-1 text-gray-700"><b>Kullanıcı notu:</b> {r.comment}</div>}
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <input
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="İnceleme notu (ör. 'Takvim PDF'i güncellendi')"
-          className="min-w-48 flex-1 rounded border border-gray-300 px-2 py-1 text-xs"
-        />
+        {isHandoff ? (
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={3}
+            maxLength={2000}
+            aria-label="Öğrenciye cevap"
+            placeholder="Öğrenciye cevabınız (öğrenci bunu görecek). Dayandığınız belge ve maddeyi yazın; emin değilseniz ilgili birime yönlendirin."
+            className="w-full rounded border border-gray-300 px-2 py-1 text-xs"
+          />
+        ) : (
+          <input
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="İnceleme notu (ör. 'Takvim PDF'i güncellendi')"
+            className="min-w-48 flex-1 rounded border border-gray-300 px-2 py-1 text-xs"
+          />
+        )}
         {(["reviewed", "fixed", "rejected", "open"] as const).map((s) => (
           <button
             key={s}
             onClick={() => onUpdate(r.id, s, note || null)}
             className={`rounded border px-2 py-1 text-xs ${r.status === s ? "border-gray-800 bg-gray-800 text-white" : "border-gray-300 hover:bg-gray-50"}`}
           >
-            {STATUS_LABELS[s]}
+            {labels[s]}
           </button>
         ))}
       </div>
@@ -360,7 +401,7 @@ export default function AdminPanel() {
 
       <DiagnosticsSection />
 
-      <ReportsSection />
+      <ReviewSections />
 
       <section className="rounded-xl border border-gray-200 bg-white p-4">
         <h2 className="font-semibold">Kayıtlı kullanıcılar</h2>

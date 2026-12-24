@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin, jsonError } from "@/lib/api";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import { HANDOFF_CLOSED, HANDOFF_REASON } from "@/lib/hitl";
 
 export async function GET() {
   const auth = await requireAdmin();
@@ -20,11 +21,17 @@ export async function PATCH(req: Request) {
   if ("error" in auth) return auth.error;
   const body = await req.json().catch(() => ({}));
   if (!body.id || !["open", "reviewed", "fixed", "rejected"].includes(body.status)) return jsonError("Geçersiz istek.");
-  const { error } = await createSupabaseAdmin()
+  const admin = createSupabaseAdmin();
+  const note = String(body.reviewer_note ?? "").trim() || null;
+  if (HANDOFF_CLOSED.includes(body.status) && !note) {
+    const { data: row } = await admin.from("answer_reports").select("reason").eq("id", body.id).maybeSingle();
+    if (row?.reason === HANDOFF_REASON) return jsonError("Soruyu kapatmadan önce öğrenciye bir cevap yazın.");
+  }
+  const { error } = await admin
     .from("answer_reports")
     .update({
       status: body.status,
-      reviewer_note: body.reviewer_note ?? null,
+      reviewer_note: note,
       reviewed_at: body.status === "open" ? null : new Date().toISOString(),
     })
     .eq("id", body.id);

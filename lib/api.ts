@@ -6,6 +6,10 @@ export function jsonError(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
 }
 
+export function isUuid(v: unknown): v is string {
+  return typeof v === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
+}
+
 /** Giriş yapmış kullanıcıyı döndürür; yoksa 401 yanıtı. */
 export async function requireUser() {
   const missing = missingServerEnv();

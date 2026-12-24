@@ -77,6 +77,7 @@ Hoca "kayıt olduğum mail nerede, veritabanı nerede?" diye sorarsa:
 | Tüm sorular ve cevaplar (kaynaklarıyla) | `public.messages` (`citations` JSON sütunu) | **Table Editor → messages** |
 | 👍/👎 geri bildirim | `public.feedback` | **Table Editor → feedback** |
 | 🚩 "Yanlış cevap bildir" raporları (HITL) | `public.answer_reports` | **Table Editor → answer_reports** veya sitede **/admin** |
+| 🙋 "Bir insana sor" istekleri ve ekibin cevapları | `public.answer_reports` (`reason = needs_human`) | **Table Editor → answer_reports** veya sitede **/admin** |
 | Resmi belgeler | `public.documents` | **Table Editor → documents** |
 | Belge parçaları ve vektörleri | `public.chunks` (`embedding vector(768)`) | **Table Editor → chunks** |
 | Değerlendirme sonuçları | `public.eval_runs` | **Table Editor → eval_runs** |
@@ -95,7 +96,7 @@ Hepsi ücretsiz. Toplam ~20 dakika.
 1. [supabase.com](https://supabase.com) → projeni aç.
 2. Sol menü **SQL Editor → New query**.
 3. Bu repodaki `supabase/migrations/0001_init.sql` dosyasının **tamamını** kopyala, yapıştır, **Run**. "Success. No rows returned" görmelisin.
-4. Yeni bir query aç ve `supabase/migrations/0002_improvements.sql` dosyasını aynı şekilde çalıştır (hata raporları, 30 gün saklama görevi).
+4. Yeni bir query aç ve `supabase/migrations/0002_improvements.sql` dosyasını aynı şekilde çalıştır (hata raporları, 30 gün saklama görevi). Sonra `supabase/migrations/0003_handoff.sql` dosyasını da çalıştır ("Bir insana sor" özelliği).
 5. **Table Editor**'da `profiles, documents, chunks, chat_sessions, messages, feedback, eval_runs, answer_reports` tablolarını görmelisin. Otomatik silme görevi **Integrations → Cron** altında `purge-old-chats` adıyla görünür.
 
 ### Adım 2 — Supabase Auth ayarları
@@ -198,6 +199,8 @@ Proje gereği test seti **manuel doğrulanmış** olmalı. Her sorunun `expected
 - **Saklama süresi:** sohbetler son mesajdan 30 gün sonra `pg_cron` ile otomatik silinir (`purge_old_chats`).
 - **Silme hakkı:** `/hesap` sayfasından sohbet geçmişi veya hesap + tüm veriler (auth.users dahil) tek tıkla silinir.
 - **HITL:** Asistan karar vermez; nihai karar her zaman danışman/ilgili birimdedir. 👍/👎 ve **🚩 Yanlış cevap bildir** raporları `/admin` sayfasında ekip tarafından incelenip "incelendi / düzeltildi / reddedildi" olarak işaretlenir.
+- **Durdurma (interruptibility):** Cevap hazırlanırken **⏹ Durdur** Gemini çağrısını en geç yaklaşık 1 saniye içinde iptal eder. Yarım cevap gösterilmez; `messages` tablosuna `refusal_reason = stopped` kaydı düşer. **↻ Tekrar sor** aynı soruyu yeniden gönderir. Durdurulan soru günlük limite sayılır, sonraki soruların bağlamına katılmaz.
+- **İnsana aktarma (escalation):** Öğrenci reddedilen veya yetersiz bulduğu cevabı **🙋 Bir insana sor** ile kuyruğa gönderir. Yönetici `/admin` sayfasında cevabı kendisi yazar, öğrenci cevabı sohbetinde görür. Cevap yazılmadan soru kapatılamaz. Dışarıya e-posta gitmez. Kişisel veri/kişisel kayıt soruları aktarılamaz.
 - **Şeffaflık:** `/hakkinda` sayfası kullanılan belgeleri, son güncelleme tarihini, sınırlamaları, modelleri ve yapay zekâ kullanım beyanını gösterir.
 
 ---
