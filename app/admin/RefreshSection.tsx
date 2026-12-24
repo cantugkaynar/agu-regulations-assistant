@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { EvalResult, TestItem } from "@/lib/eval";
+import type { KeptCopy } from "@/lib/ingest";
 import { quotaText, type QuotaInfo } from "@/lib/quota";
 
 type EvalData = { testsets: Record<string, { label: string; items: TestItem[] }>; runs: unknown[] };
@@ -12,6 +13,7 @@ type Progress = {
   started_at: string;
   old_runs: unknown[];
   docs: string[];
+  docs_kept?: Record<string, KeptCopy & { reason: string }>; // yenilenemeyen, kayıtlı kopyası kullanılan belgeler
   retired_deleted: boolean;
   results: Record<string, EvalResult[]>;
   metrics: Record<string, unknown>;
@@ -51,7 +53,7 @@ function downloadJson(name: string, data: unknown) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
-/** Limit hatasında istisna atmaz, `quota` döndürür; diğer hatalarda istisna atar. */
+/** Limit hatasında (`quota`) ve kayıtlı kopya varken (`kept`) istisna atmaz; diğer hatalarda istisna atar. */
 async function call(url: string, method: string, body?: unknown) {
   const r = await fetch(url, {
     method,
@@ -59,7 +61,7 @@ async function call(url: string, method: string, body?: unknown) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const d = await r.json().catch(() => ({ error: `Sunucu yanıtı okunamadı (HTTP ${r.status})` }));
-  if (!r.ok && !d.quota) throw new Error(d.error ?? `HTTP ${r.status}`);
+  if (!r.ok && !d.quota && !d.kept) throw new Error(d.error ?? `HTTP ${r.status}`);
   return d;
 }
 
@@ -151,6 +153,12 @@ export default function RefreshSection({ sources, onDocsChanged }: { sources: So
         status(`… ${slug} yükleniyor`);
         const d = await withQuota(slug, () => call("/api/admin/ingest", "POST", { slug }));
         p.docs.push(slug);
+        if (d.kept) {
+          p.docs_kept = { ...p.docs_kept, [slug]: { ...d.kept, reason: d.error } };
+          keep();
+          add(`⚠ ${slug}: YENİLENEMEDİ, ${new Date(d.kept.ingested_at).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul" })} tarihli kayıtlı kopya kullanılıyor (${d.kept.chunks} parça). ${d.error}`);
+          continue;
+        }
         keep();
         add(`✔ ${slug}: ${d.result.chunks} parça`);
         await pause(d.result.chunks * CHUNK_INTERVAL_MS, (left) => `… dakika limitini aşmamak için ${left} sn bekleniyor`);
@@ -196,6 +204,8 @@ export default function RefreshSection({ sources, onDocsChanged }: { sources: So
       if (missing) throw new Error(`${missing} soru çalışmadı`);
       p.finished = true;
       keep();
+      const kept = Object.keys(p.docs_kept ?? {});
+      if (kept.length) add(`⚠ Yenilenemeyen belgeler: ${kept.join(", ")}`);
       add("✔ Bitti. Aşağıdaki düğmeyle sonuç dosyasını indirin.");
     } catch (e) {
       add(`${e instanceof QuotaStop ? "⏸" : "✖"} ${e instanceof Error ? e.message : e}.`);
@@ -216,7 +226,8 @@ export default function RefreshSection({ sources, onDocsChanged }: { sources: So
     downloadJson(`agu-round2-sonuclar-${new Date().toISOString().slice(0, 10)}.json`, {
       created_at: new Date().toISOString(),
       started_at: progress.started_at,
-      docs_loaded: progress.docs,
+      docs_loaded: progress.docs.filter((s) => !progress.docs_kept?.[s]),
+      docs_not_refreshed: progress.docs_kept ?? {},
       log,
       old_runs: progress.old_runs,
       new_runs,
@@ -237,7 +248,7 @@ export default function RefreshSection({ sources, onDocsChanged }: { sources: So
       </div>
       <p className="mt-1 text-xs text-gray-500">
         Eski test sonuçlarını indirir, tüm belgeleri yeniden yükler, kullanılmayan eski belgeleri siler ve iki test setini çalıştırır.
-        Dakikalık Gemini limitinde bekleyip sürer; günlük limitte durur, ertesi gün aynı tarayıcıda &quot;Devam et&quot; ile kaldığı yerden sürer.
+        Dakikalık Gemini limitinde bekleyip sürer; bir belgenin sitesi kapalıysa kayıtlı kopyayla sürer ve bunu yazar; günlük limitte durur, ertesi gün aynı tarayıcıda &quot;Devam et&quot; ile kaldığı yerden sürer.
         Çalışırken bu sekmeyi açık tutun.
       </p>
       {log.length > 0 && (
