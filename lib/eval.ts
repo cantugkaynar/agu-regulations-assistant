@@ -47,6 +47,7 @@ export type EvalResult = {
   latency_ms: number;
   retrieved?: { doc_slug: string; article: string | null }[]; // arama ne getirdi (hatanın aramada mı modelde mi olduğunu ayırmak için)
   model?: string; // cevabı üreten model
+  governing_rules?: string[]; // modelin cevaptan önce çıkardığı koşullar (eksik koşul aramada mı yazımda mı kayboldu)
   judge_model?: string;
   error?: string;
   quota?: QuotaInfo; // hata Gemini limitinden geldiyse: soru ölçülmedi, sonra tekrar denenebilir
@@ -94,7 +95,7 @@ export async function evaluateItem(supabase: SupabaseClient, item: TestItem): Pr
   try {
     const r = await answerQuestion(supabase, item.question);
     const cited = r.citations.map((c) => ({ doc_slug: c.doc_slug, article: c.article }));
-    const trace = { retrieved: r.retrieved.map((x) => ({ doc_slug: x.doc_slug, article: x.article })), model: r.model };
+    const trace = { retrieved: r.retrieved.map((x) => ({ doc_slug: x.doc_slug, article: x.article })), model: r.model, governing_rules: r.governing_rules };
 
     if (item.type === "refuse") {
       const correct = r.status === "refused";
