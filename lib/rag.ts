@@ -127,9 +127,9 @@ const toKeywords = (t: string) => t.replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\
  * Birden fazla sorguyla (orijinal + yeniden yazılmış TR/EN) arar ve sonuçları birleştirir.
  * Tüm sorgular tek embedding isteğinde vektöre çevrilir.
  */
-export async function retrieve(supabase: SupabaseClient, queries: string | string[]): Promise<RetrievedChunk[]> {
+export async function retrieve(supabase: SupabaseClient, queries: string | string[], signal?: AbortSignal): Promise<RetrievedChunk[]> {
   const list = Array.from(new Set((Array.isArray(queries) ? queries : [queries]).map((q) => q.trim()).filter(Boolean)));
-  const embeddings = await embedTexts(list, "RETRIEVAL_QUERY");
+  const embeddings = await embedTexts(list, "RETRIEVAL_QUERY", { signal });
   const results = await Promise.all(
     list.map(async (q, i) => {
       const { data, error } = await supabase.rpc("match_chunks", {
@@ -198,6 +198,7 @@ export async function answerQuestion(
   supabase: SupabaseClient,
   question: string,
   history: { role: "user" | "assistant"; content: string }[] = [],
+  signal?: AbortSignal, // kullanıcı "Durdur"a basarsa Gemini çağrıları iptal edilir
 ): Promise<RagAnswer> {
   const t0 = Date.now();
   let lang = detectLang(question);
@@ -218,13 +219,13 @@ export async function answerQuestion(
 
   // 2) Günlük/özensiz dili resmi dile çevir (query rewriting). Takip sorularında önceki soru da verilir.
   const lastUser = [...history].reverse().find((h) => h.role === "user")?.content;
-  const rw = await rewriteQuery(question, lastUser);
+  const rw = await rewriteQuery(question, lastUser, signal);
   if (rw) lang = rw.language;
 
   // 3) Arama: orijinal soru + düzeltilmiş soru + TR ve EN anahtar kelime sorguları.
   const searchText = question.length < 60 && lastUser ? `${lastUser}\n${question}` : question;
   const queries = rw ? [rw.normalized, rw.search_tr, rw.search_en, searchText] : [searchText];
-  const retrieved = await retrieve(supabase, queries);
+  const retrieved = await retrieve(supabase, queries, signal);
   const best = Math.max(0, ...retrieved.map((r) => r.similarity));
 
   if (!retrieved.length || best < config.minSimilarity) {
@@ -262,6 +263,7 @@ export async function answerQuestion(
   let model: string | undefined;
   const out = await generateJSON<ModelOut>({
     onModel: (m) => (model = m),
+    signal,
     system: SYSTEM_PROMPT,
     prompt,
     schema: RESPONSE_SCHEMA,

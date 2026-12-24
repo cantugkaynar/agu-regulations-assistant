@@ -121,6 +121,11 @@ export default async function AboutPage() {
           Her cevabın altında 👍/👎 ve <b>🚩 Yanlış cevap bildir</b> butonları vardır. Bildirimler Supabase&apos;e kaydedilir,
           ekip tarafından yönetim panelinde incelenir ve gerekirse belgeler veya test seti güncellenir.
         </p>
+        <p className="mt-2">
+          Cevap hazırlanırken <b>⏹ Durdur</b> ile üretimi kesebilir, cevap yetersizse <b>🙋 Bir insana sor</b> ile soruyu proje
+          ekibine iletebilirsiniz. Ekibin yazdığı cevap aynı sohbette görünür. Kişisel kayıtla ilgili sorular ekibe iletilemez;
+          bunlar için Öğrenci İşleri&apos;ne veya danışmanınıza başvurun.
+        </p>
       </section>
     </article>
   );

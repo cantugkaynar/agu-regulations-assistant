@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Markdown from "@/components/Markdown";
 import { checkGuardrails } from "@/lib/guardrails";
+import { HANDOFF_REASON, HANDOFF_STATUS_LABELS, STOPPED, STOPPED_TEXT, canEscalate, type Handoff } from "@/lib/hitl";
 
 type Citation = {
   n: number;
@@ -69,6 +70,11 @@ export default function ChatApp() {
   const tmpCounter = useRef(0);
   const [source, setSource] = useState<SourceView | null>(null);
   const [reportFor, setReportFor] = useState<string | null>(null);
+  const [handoffFor, setHandoffFor] = useState<string | null>(null);
+  const [handoffs, setHandoffs] = useState<Handoff[]>([]);
+  // Üretilmekte olan cevap; "Durdur" bunu kullanır.
+  const running = useRef<{ controller: AbortController; ids: Record<string, string> } | null>(null);
+  const [stopping, setStopping] = useState(false);
   const [reported, setReported] = useState<Record<string, boolean>>({});
   const [voted, setVoted] = useState<Record<string, 1 | -1>>({});
   const [remaining, setRemaining] = useState<number | null>(null);
@@ -79,9 +85,14 @@ export default function ChatApp() {
     const r = await fetch("/api/sessions");
     if (r.ok) setSessions((await r.json()).sessions);
   }
+  async function loadHandoffs() {
+    const r = await fetch("/api/handoffs");
+    if (r.ok) setHandoffs((await r.json()).handoffs);
+  }
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadSessions();
+    loadHandoffs();
   }, []);
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth" });
@@ -91,6 +102,7 @@ export default function ChatApp() {
     setSidebar(false);
     setSessionId(id);
     setError(null);
+    loadHandoffs();
     const r = await fetch(`/api/sessions/${id}`);
     if (r.ok) setMessages((await r.json()).messages);
   }
@@ -128,11 +140,25 @@ export default function ChatApp() {
       { id: tempId + "u", role: "user", content: q },
       { id: tempId, role: "assistant", content: "", pending: true },
     ]);
+    const controller = new AbortController();
+    const ids = {
+      session_id: sessionId ?? crypto.randomUUID(),
+      question_id: crypto.randomUUID(),
+      answer_id: crypto.randomUUID(),
+    };
+    running.current = { controller, ids };
     try {
       const r = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: sessionId, message: q }),
+        body: JSON.stringify({
+          session_id: sessionId,
+          new_session_id: ids.session_id,
+          question_id: ids.question_id,
+          answer_id: ids.answer_id,
+          message: q,
+        }),
+        signal: controller.signal,
       });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || "Bir hata oluştu");
@@ -143,10 +169,63 @@ export default function ChatApp() {
       setMessages((m) => m.map((x) => (x.id === tempId ? data.message : x)));
       if (typeof data.remaining_today === "number") setRemaining(data.remaining_today);
     } catch (e) {
-      setMessages((m) => m.filter((x) => x.id !== tempId));
-      setError(e instanceof Error ? e.message : String(e));
+      if (controller.signal.aborted) {
+        await recordStop(ids, tempId);
+      } else {
+        setMessages((m) => m.filter((x) => x.id !== tempId));
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
+      running.current = null;
+      setStopping(false);
       setBusy(false);
+    }
+  }
+
+  function stop() {
+    if (!running.current) return;
+    setStopping(true);
+    running.current.controller.abort();
+  }
+
+  /** Durdurmayı sunucuya bildirir. Cevap o anda zaten hazırsa sunucu hazır cevabı döndürür, o gösterilir. */
+  async function recordStop(ids: Record<string, string>, tempId: string) {
+    let message: Msg = { id: tempId, role: "assistant", content: STOPPED_TEXT, refusal_reason: STOPPED };
+    try {
+      const r = await fetch("/api/chat/stop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(ids),
+        signal: AbortSignal.timeout(10_000),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      message = d.message;
+      if (!sessionId) {
+        setSessionId(ids.session_id);
+        loadSessions();
+      }
+    } catch {
+      setError("Cevap ekranda durduruldu ama sunucuya bildirilemedi. Cevap sohbet geçmişinde yine de görünebilir.");
+    }
+    setMessages((m) => m.map((x) => (x.id === tempId ? message : x)));
+  }
+
+  async function sendHandoff(e: React.FormEvent<HTMLFormElement>, messageId: string) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setError(null);
+    const r = await fetch("/api/report", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message_id: messageId, reason: HANDOFF_REASON, comment: f.get("comment") }),
+    });
+    if (r.ok) {
+      setHandoffFor(null);
+      loadHandoffs();
+    } else {
+      const d = await r.json().catch(() => ({}));
+      setError(d.error ?? "Soru ekibe iletilemedi");
     }
   }
 
@@ -240,6 +319,26 @@ export default function ChatApp() {
           ))}
           {!sessions.length && <li className="px-2 text-sm text-gray-400">Henüz sohbet yok</li>}
         </ul>
+        {!!handoffs.length && (
+          <>
+            <div className="mt-4 text-xs font-medium uppercase text-gray-400">Ekibe sorduklarım</div>
+            <ul className="mt-2 space-y-1">
+              {handoffs.map((h) => (
+                <li key={h.id}>
+                  <details className="rounded-md px-2 py-1.5 text-sm hover:bg-gray-50">
+                    <summary className="cursor-pointer">
+                      <span className="text-xs">{HANDOFF_STATUS_LABELS[h.status]}</span>
+                      <span className="block truncate" title={h.question ?? ""}>{h.question ?? "Soru"}</span>
+                    </summary>
+                    <div className="mt-1 whitespace-pre-wrap break-words text-xs text-gray-700">
+                      {h.reply ?? "Ekip henüz cevap yazmadı."}
+                    </div>
+                  </details>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </aside>
 
       {/* Sohbet alanı */}
@@ -271,8 +370,21 @@ export default function ChatApp() {
             </div>
           )}
 
-          {messages.map((m) =>
-            m.role === "user" ? (
+          {messages.map((m, i) =>
+            m.refusal_reason === STOPPED ? (
+              <div key={m.id} className="flex items-center gap-3 text-sm text-gray-500">
+                <span>{STOPPED_TEXT}</span>
+                {messages[i - 1]?.role === "user" && (
+                  <button
+                    onClick={() => send(messages[i - 1].content)}
+                    disabled={busy}
+                    className="rounded border border-gray-300 px-2 py-1 text-xs hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    ↻ Tekrar sor
+                  </button>
+                )}
+              </div>
+            ) : m.role === "user" ? (
               <div key={m.id} className="flex justify-end">
                 <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-agu px-4 py-2 text-sm text-white whitespace-pre-wrap">
                   {m.content}
@@ -335,7 +447,50 @@ export default function ChatApp() {
                               🚩 Yanlış cevap bildir
                             </button>
                           )}
+                          {canEscalate(m.refusal_reason) && !handoffs.some((h) => h.message_id === m.id) && (
+                            <button
+                              onClick={() => setHandoffFor(handoffFor === m.id ? null : m.id)}
+                              className={m.refused ? "rounded border border-amber-300 bg-white px-2 py-1 font-medium text-amber-800 hover:bg-amber-100" : "hover:text-agu"}
+                            >
+                              🙋 Bir insana sor
+                            </button>
+                          )}
                         </div>
+                      )}
+                      {handoffs
+                        .filter((h) => h.message_id === m.id)
+                        .map((h) => (
+                          <div key={h.id} className="mt-2 rounded-lg border border-blue-200 bg-blue-50 p-2 text-xs text-blue-900">
+                            <div className="font-medium">🙋 Ekibe iletildi · {HANDOFF_STATUS_LABELS[h.status]}</div>
+                            <div className="mt-1 whitespace-pre-wrap">
+                              {h.reply ?? "Ekipten biri inceleyecek. Cevap burada ve sol menüdeki “Ekibe sorduklarım” altında görünecek."}
+                            </div>
+                          </div>
+                        ))}
+                      {handoffFor === m.id && (
+                        <form
+                          onSubmit={(e) => sendHandoff(e, m.id)}
+                          className="mt-2 space-y-2 rounded-lg border border-gray-200 bg-white p-2 text-xs"
+                        >
+                          <div className="font-medium text-gray-700">Bu soruyu proje ekibinden bir kişiye ilet</div>
+                          <textarea
+                            name="comment"
+                            maxLength={1000}
+                            rows={2}
+                            aria-label="Ekibe not"
+                            placeholder="İsteğe bağlı: neyi öğrenmek istiyorsun? (kişisel bilgi yazma)"
+                            className="w-full rounded border border-gray-300 px-2 py-1"
+                          />
+                          <div className="flex gap-2">
+                            <button className="rounded bg-agu px-3 py-1 text-white">Ekibe ilet</button>
+                            <button type="button" onClick={() => setHandoffFor(null)} className="rounded border border-gray-300 px-3 py-1">
+                              Vazgeç
+                            </button>
+                          </div>
+                          <div className="text-gray-400">
+                            Soru, asistanın cevabı ve notun ekibe gider. Ekip Öğrenci İşleri değildir; resmi işlem için ilgili birime başvur.
+                          </div>
+                        </form>
                       )}
                       {reportFor === m.id && (
                         <form
@@ -388,12 +543,25 @@ export default function ChatApp() {
             maxLength={1500}
             className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-agu"
           />
-          <button
-            disabled={busy || !input.trim()}
-            className="rounded-lg bg-agu px-4 py-2 text-sm font-medium text-white hover:bg-agu-dark disabled:opacity-50"
-          >
-            Gönder
-          </button>
+          {busy ? (
+            <button
+              key="stop"
+              type="button"
+              onClick={stop}
+              disabled={stopping}
+              className="rounded-lg border border-agu px-4 py-2 text-sm font-medium text-agu hover:bg-red-50 disabled:opacity-50"
+            >
+              {stopping ? "Durduruluyor…" : "⏹ Durdur"}
+            </button>
+          ) : (
+            <button
+              key="send"
+              disabled={!input.trim()}
+              className="rounded-lg bg-agu px-4 py-2 text-sm font-medium text-white hover:bg-agu-dark disabled:opacity-50"
+            >
+              Gönder
+            </button>
+          )}
         </form>
         {piiLive && (
           <div className="mx-3 mb-2 rounded-md bg-amber-50 px-3 py-1.5 text-xs text-amber-800">

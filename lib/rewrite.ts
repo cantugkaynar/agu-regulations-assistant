@@ -2,7 +2,7 @@
 // ("hocam finaller ne zmn", "devamsizlik kac olcak", "ekle sil ne zamandı ya")
 // resmi yönetmelik diline çevirir. Arama bu temiz sorguyla + orijinal soruyla yapılır.
 import { config } from "./config";
-import { generateJSON } from "./gemini";
+import { generateJSON, StoppedError } from "./gemini";
 
 export type Rewrite = {
   language: "tr" | "en";
@@ -45,7 +45,7 @@ const SCHEMA = {
   required: ["language", "normalized", "search_tr", "search_en"],
 };
 
-export async function rewriteQuery(question: string, previousQuestion?: string): Promise<Rewrite | null> {
+export async function rewriteQuery(question: string, previousQuestion?: string, signal?: AbortSignal): Promise<Rewrite | null> {
   if (process.env.RAG_QUERY_REWRITE === "off") return null;
   try {
     const r = await generateJSON<Rewrite>({
@@ -54,6 +54,7 @@ export async function rewriteQuery(question: string, previousQuestion?: string):
       temperature: 0,
       timeoutMs: 15_000,
       model: config.chatModel,
+      signal,
       prompt: `${previousQuestion ? `PREVIOUS QUESTION: ${previousQuestion.slice(0, 500)}\n` : ""}STUDENT QUESTION: ${question}`,
     });
     if (!r?.normalized?.trim()) return null;
@@ -64,6 +65,7 @@ export async function rewriteQuery(question: string, previousQuestion?: string):
       search_en: (r.search_en ?? "").trim().slice(0, 300),
     };
   } catch (e) {
+    if (e instanceof StoppedError) throw e;
     // Yeniden yazma başarısız olursa orijinal soruyla devam edilir; sohbet asla bunun yüzünden düşmez.
     console.warn("Sorgu yeniden yazılamadı:", e instanceof Error ? e.message.slice(0, 150) : e);
     return null;
