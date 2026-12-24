@@ -52,7 +52,7 @@ You answer routine questions about AGÜ academic regulations, the 2026–2027 ac
 STRICT RULES
 1. Use ONLY the numbered SOURCES given in the user turn. Never use outside knowledge, never guess, never invent numbers, dates or article numbers.
    Write an article number only as it appears in the header of the source you are using ("| MADDE n").
-   The academic calendar and the FAQ have no article numbers: cite them by name only.
+   The academic calendar and the FAQ have no article numbers: cite them by name only (in Turkish answers call the FAQ "Sıkça Sorulan Sorular").
 2. Every factual sentence must be supported by at least one source; put the source numbers you used in "cited_sources".
    In the answer text, mention the document and article naturally, e.g. "(Lisans Yönetmeliği, MADDE 19)" or "(2026–2027 Academic Calendar)".
 3. Answer in the SAME LANGUAGE as the question (Turkish question → Turkish answer, English question → English answer).
@@ -63,8 +63,10 @@ STRICT RULES
    a condition that applies to what they asked. Do not add rules that are unrelated to the question.
    Rules that belong together: every limit on the same action (per semester, in total, by date, by approval), every item of
    a cumulative list of conditions together with its alternatives, and every step of a calculation.
-   After writing the answer, compare it with "governing_rules" and put each entry the answer does not state into "left_out",
-   as one short sentence in the answer language. The system shows these to the student, so do not repeat what the answer says.
+   Write each "governing_rules" entry as one complete rule that a student can read on its own, in the answer language, with
+   its numbers and its exceptions in the same sentence. Never write about the answer or the sources there.
+   After writing the answer, put into "left_out" the numbers (1 = first) of the entries the answer does not state, or whose
+   exception it leaves out. The system shows exactly those entries to the student.
 4. If a source is a later amendment ("Değişiklik") to a regulation and it changes an article, the amendment prevails; say so.
 5. REFUSE (status="refused") when:
    - "not_found": the sources do not contain the answer (say clearly that it is not in the official documents you have).
@@ -111,14 +113,14 @@ const RESPONSE_SCHEMA = {
     governing_rules: {
       type: "ARRAY",
       items: { type: "STRING" },
-      description: "Every condition, limit, exception and number in the clause(s) that decide the question. Empty if none.",
+      description: "Every condition, limit, exception and number in the clause(s) that decide the question, each a complete rule sentence in the answer language. Empty if none.",
     },
     status: { type: "STRING", enum: ["answered", "refused"] },
     answer: { type: "STRING", description: "Answer or polite refusal text, in the user's language." },
     left_out: {
       type: "ARRAY",
-      items: { type: "STRING" },
-      description: "Entries of governing_rules that the answer does not state, in the answer language. Empty if the answer covers all.",
+      items: { type: "INTEGER" },
+      description: "Numbers (1 = first) of the governing_rules entries that the answer does not fully state. Empty if the answer covers all.",
     },
     own_record: {
       type: "BOOLEAN",
@@ -137,7 +139,7 @@ const RESPONSE_SCHEMA = {
 type ModelOut = {
   asks_about?: "agu" | "other_institution" | "unrelated";
   governing_rules?: string[];
-  left_out?: string[];
+  left_out?: number[]; // governing_rules sıra numaraları (1'den başlar)
   own_record?: boolean;
   status: "answered" | "refused";
   answer: string;
@@ -149,14 +151,41 @@ type ModelOut = {
 const MAX_LEFT_OUT = 5;
 const plain = (t: string) => t.toLocaleLowerCase("tr").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
-/** Modelin cevapta atladığını kendisinin bildirdiği koşulları ve "kişisel kayıt" notunu cevaba ekler. */
-export function completeAnswer(answer: string, out: { left_out?: string[]; own_record?: boolean }, lang: "tr" | "en") {
+// Kuralı değil cevabın kendisini anlatan notlar ("... cevapta detaylandırılmamıştır") öğrenciye gösterilmez.
+const ABOUT_ANSWER_RE =
+  /cevapta|cevabım|bu cevap|yanıtta|bu yanıt|detaylandırıl|değinilme|bahsedilme|belirtilmemiş|\b(the|this|my) (answer|response)\b|not (mentioned|detailed|covered) (here|above|in the answer)/i;
+
+const TENS = ["", "on", "yirmi", "otuz", "kırk", "elli", "altmış", "yetmiş", "seksen", "doksan"];
+const ONES = ["", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz"];
+
+/** Kuraldaki sayılar kaynakta rakamla veya yazıyla ("on beş gün") geçmeli. Tek basamaklılar çok yaygın olduğu için aranmaz. */
+function numbersInSources(rule: string, sources: string) {
+  const nums = (t: string) => (t.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(",", ".").replace(/^0+(?=\d)/, ""));
+  const known = new Set(nums(sources));
+  const words = ` ${plain(sources)} `;
+  return nums(rule).every((n) => {
+    if (n.length < 2 || known.has(n)) return true;
+    return /^\d\d$/.test(n) && words.includes(` ${`${TENS[+n[0]]} ${ONES[+n[1]]}`.trim()} `);
+  });
+}
+
+/**
+ * Modelin çıkardığı ama cevapta yazmadığını bildirdiği kuralları ve "kişisel kayıt" notunu cevaba ekler.
+ * Model burada serbest metin yazamaz, yalnızca kural numarası verir; şüpheli kural hiç gösterilmez.
+ */
+export function completeAnswer(
+  answer: string,
+  out: { governing_rules?: string[]; left_out?: number[]; own_record?: boolean },
+  sources: string,
+  lang: "tr" | "en",
+) {
   let text = answer.trim();
   const said = plain(text);
-  const extra = Array.from(new Set((out.left_out ?? []).map((s) => s.trim().replace(/^[-•*]\s*/, ""))))
-    .filter((s) => plain(s) && !/^(none|yok|n a)$/.test(plain(s)) && !said.includes(plain(s)))
+  const rules = (out.left_out ?? []).map((n) => out.governing_rules?.[n - 1]?.trim().replace(/^(?:[-•*]|\d+[.)])\s+/, "") ?? "");
+  const extra = Array.from(new Set(rules))
+    .filter((s) => plain(s) && !said.includes(plain(s)) && !ABOUT_ANSWER_RE.test(s) && numbersInSources(s, sources))
     .slice(0, MAX_LEFT_OUT);
-  if (extra.length) text += `\n\n${lang === "tr" ? "Ayrıca:" : "Also:"}\n${extra.map((s) => `- ${s}`).join("\n")}`;
+  if (extra.length) text += `\n\n${lang === "tr" ? "Ayrıca:" : "Also:"}\n${extra.map((s) => `• ${s}`).join("\n")}`;
   if (out.own_record) {
     text += lang === "tr"
       ? "\n\nKişisel kayıtlarını (notların, başvuruların, ödemelerin) göremiyorum; bu genel kuraldır."
@@ -354,7 +383,7 @@ export async function answerQuestion(
 
   // Cevap verdi ama hiç kaynak göstermediyse güvenli tarafta kal: halüsinasyon riskini azalt.
   let status = out.status;
-  let answer = out.status === "answered" ? completeAnswer(out.answer, out, lang) : out.answer;
+  let answer = out.status === "answered" ? completeAnswer(out.answer, out, sourcesBlock, lang) : out.answer;
   let category = out.status === "refused" ? out.refusal_category : null;
   if (status === "answered" && citations.length === 0) {
     status = "refused";
