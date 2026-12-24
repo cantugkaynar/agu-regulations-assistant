@@ -8,9 +8,24 @@ import { sourceUrl, displayUrl, type Source } from "./sources";
 
 export { SOURCES, sourceUrl, displayUrl, type Source } from "./sources";
 
+/** Belgenin sitesi yanıt vermedi. `temporary`: site geçici olarak kapalı/meşgul (404 gibi "belge taşınmış" durumları değil). */
+export class DownloadError extends Error {
+  constructor(
+    message: string,
+    public temporary: boolean,
+  ) {
+    super(message);
+  }
+}
+
 async function download(url: string): Promise<Response> {
   const headers = { "User-Agent": "Mozilla/5.0 (AGU-Regulations-Assistant; student project)" };
-  let res = await fetch(url, { headers, redirect: "follow" });
+  let res: Response;
+  try {
+    res = await fetch(url, { headers, redirect: "follow", signal: AbortSignal.timeout(60_000) });
+  } catch (e) {
+    throw new DownloadError(`İndirilemedi (bağlantı kurulamadı: ${e instanceof Error ? e.message : e}): ${url}`, true);
+  }
   if (res.status === 404) {
     // Türkçe karakterli dosya adları sunucuda farklı Unicode biçiminde (NFC/NFD) olabilir.
     const decoded = decodeURI(url);
@@ -22,7 +37,7 @@ async function download(url: string): Promise<Response> {
       }
     }
   }
-  if (!res.ok) throw new Error(`İndirilemedi (${res.status}): ${url}`);
+  if (!res.ok) throw new DownloadError(`İndirilemedi (${res.status}): ${url}`, res.status === 429 || res.status >= 500);
   return res;
 }
 
@@ -135,6 +150,19 @@ export async function ingestText(
   if (delErr) throw new Error(`eski parçalar silinemedi: ${delErr.message}`);
   log(`${s.slug}: tamam ✔`);
   return { slug: s.slug, title: s.title, chunks: chunks.length, chars: text.length };
+}
+
+export type KeptCopy = { ingested_at: string; chunks: number };
+
+/**
+ * Site geçici olarak kapalıyken kullanılabilecek kayıtlı kopya. Kopya başka bir bağlantıdan (ör. eski sürümden)
+ * yüklenmişse null döner: eski sürüm fark edilmeden kullanılmasın.
+ */
+export async function findStoredCopy(admin: SupabaseClient, s: Source): Promise<KeptCopy | null> {
+  const { data: doc } = await admin.from("documents").select("id, source_url, ingested_at").eq("slug", s.slug).maybeSingle();
+  if (!doc || doc.source_url !== displayUrl(s)) return null;
+  const { count } = await admin.from("chunks").select("id", { count: "exact", head: true }).eq("document_id", doc.id);
+  return count ? { ingested_at: doc.ingested_at, chunks: count } : null;
 }
 
 export async function ingestSource(admin: SupabaseClient, s: Source, log?: (m: string) => void) {
