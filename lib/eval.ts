@@ -20,6 +20,7 @@ export type TestItem = {
   verified?: boolean;
   original_type?: "answerable" | "refuse"; // etiket sonradan değiştiyse Round 1'deki hali
   label_note?: string; // etiketin neden değiştiği
+  team_decision?: string; // ekibin etiket/yorum kararı; belgenin insan tarafından kontrol edildiği anlamına gelmez (o verified)
 };
 
 export const TESTSET = testsetJson as TestItem[];

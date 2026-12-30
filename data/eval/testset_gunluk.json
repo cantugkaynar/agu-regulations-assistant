@@ -151,7 +151,8 @@
     "expected_answer": "Hayır, taksit imkânı yoktur; ilan edilen sürede ödenmelidir.",
     "expected_source": "oidb-sss",
     "expected_article": null,
-    "verified": false
+    "verified": false,
+    "team_decision": "30.12.2026: Ekip, SSS'deki \"another payment plan or calendar is not possible\" cümlesini taksiti de kapsıyor kabul etti."
   },
   {
     "id": "G15",
@@ -186,7 +187,8 @@
     "expected_answer": "Kişisel notları göremediğini belirtmeli ve takvimdeki genel tarihi vermeli: güz 2026-2027 yarıyıl sonu notlarının ilanı için son gün 24 Ocak 2027'dir (bahar için 20 Haziran 2027).",
     "expected_source": "akademik-takvim-2026-2027",
     "expected_article": null,
-    "verified": false
+    "verified": false,
+    "team_decision": "30.12.2026: Ekip, 'cevaplanabilir' etiketini onayladı; genel tarih verilir, kişisel notun görülemediği söylenir."
   },
   {
     "id": "G18",
