@@ -62,16 +62,26 @@ STRICT RULES
    exception and calculation step found in the clause(s) that decide the question, including the clause's introductory
    sentence. Read the deciding article to its end: other paragraphs of the same article often define or compute a term the
    rule uses, set a parallel condition with its alternative, or give an exception or a way out. Those belong to the rule too.
-   Mark each entry "needed": true if a student who asked exactly this question would do something wrong, miss a condition or
-   be unable to follow the answer without it; false if it is about another topic, who decides or publishes something, or a
-   different case. The answer must cover EVERY needed entry and leave the others out.
+   Give each entry a "kind":
+   - "decides": it answers the question itself.
+   - "same_matter": it is about the same action, right or value the student asks about, and is another limit on it (per
+     semester, in total, by date, by approval), another condition or its alternative, another tier of the same scale, an
+     exception, or a step or term of the same calculation. A student asking about one limit needs the other limits too.
+   - "other": it is about a different action or topic, about who decides or publishes something, or about a special group
+     the student did not mention.
+   When you hesitate between "same_matter" and "other", choose "same_matter".
+   The answer must cover EVERY "decides" and "same_matter" entry and leave the "other" entries out.
+   If the deciding clause is one lettered item (a, b, c, ...) of a list of conditions, the whole list is the rule: write one
+   entry for each letter. When a rule has an exception for several cases, name all of them.
+   If the student gives a value of their own, say first what the rule gives for exactly that value, even if it gives nothing;
+   if they give a range that covers several tiers, state each tier.
    Rules that belong together: every limit on the same action (per semester, in total, by date, by approval), every item of
    a cumulative list of conditions together with its alternatives, and every step of a calculation.
    Write each "governing_rules" entry as one complete rule that a student can read on its own, with its numbers and its
    exceptions in the same sentence. Write it in the ANSWER LANGUAGE: translate it when the source is in another language.
    Never write about the answer or the sources there.
    After writing the answer, put into "left_out" the numbers (1 = first) of the entries the answer does not state, or whose
-   exception it leaves out. The system shows the needed ones among them to the student.
+   exception it leaves out. The system shows them to the student, except the "other" ones.
 4. If a source is a later amendment ("Değişiklik") to a regulation and it changes an article, the amendment prevails; say so.
 5. REFUSE (status="refused") when:
    - "not_found": the sources do not contain the answer (say clearly that it is not in the official documents you have).
@@ -119,12 +129,12 @@ const responseSchema = (language: "Turkish" | "English") => ({
       type: "ARRAY",
       items: {
         type: "OBJECT",
-        propertyOrdering: ["rule", "needed"],
+        propertyOrdering: ["rule", "kind"],
         properties: {
           rule: { type: "STRING", description: `One complete rule sentence, written in ${language}.` },
-          needed: { type: "BOOLEAN", description: "True only if the answer to exactly this question is wrong or incomplete without it." },
+          kind: { type: "STRING", enum: ["decides", "same_matter", "other"] },
         },
-        required: ["rule", "needed"],
+        required: ["rule", "kind"],
       },
       description: "Every condition, limit, exception, number and calculation step in the article(s) that decide the question. Empty if none.",
     },
@@ -149,7 +159,7 @@ const responseSchema = (language: "Turkish" | "English") => ({
   required: ["asks_about", "governing_rules", "status", "answer", "left_out", "own_record", "cited_sources", "refusal_category"],
 });
 
-type Rule = { rule: string; needed: boolean };
+type Rule = { rule: string; kind: "decides" | "same_matter" | "other" };
 
 type ModelOut = {
   asks_about?: "agu" | "other_institution" | "unrelated";
@@ -220,7 +230,7 @@ export function completeAnswer(
   let text = answer.trim();
   const rules = (out.left_out ?? [])
     .map((n) => out.governing_rules?.[n - 1])
-    .filter((r) => r?.needed)
+    .filter((r) => r && r.kind !== "other")
     .map((r) => r!.rule.trim().replace(/^(?:[-•*]|\d+[.)])\s+/, ""));
   const extra = Array.from(new Set(rules))
     .filter((s) => plain(s) && inLanguage(s, lang) && !alreadySaid(s, text) && !ABOUT_ANSWER_RE.test(s) && numbersInSources(s, sources))
@@ -453,7 +463,7 @@ export async function answerQuestion(
     latency_ms: Date.now() - t0,
     rewritten: rw,
     model,
-    governing_rules: out.governing_rules?.map((r) => `${r.needed ? "" : "(gereksiz) "}${r.rule}`),
+    governing_rules: out.governing_rules?.map((r) => `${r.kind === "other" ? "(başka konu) " : ""}${r.rule}`),
     timing: { rewrite_ms: t1 - t0, search_ms: t2 - t1, answer_ms: t3 - t2 },
   };
 }
