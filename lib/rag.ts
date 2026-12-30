@@ -43,6 +43,7 @@ export type RagAnswer = {
   rewritten?: Rewrite | null;
   model?: string; // cevabı üreten model (yedek modele düşülmüş olabilir)
   governing_rules?: string[]; // modelin cevaptan önce çıkardığı koşullar (değerlendirme kaydı için)
+  timing?: { rewrite_ms: number; search_ms: number; answer_ms: number }; // süre nerede geçti (değerlendirme kaydı için)
 };
 
 const SYSTEM_PROMPT = `You are "AGÜ Regulations Assistant", an information assistant for Abdullah Gül University (AGÜ, Kayseri) students.
@@ -59,14 +60,18 @@ STRICT RULES
    Keep it short and clear: 2–6 sentences or a short bullet list.
    Answer the exact question first. Before writing the answer, fill "governing_rules" with every condition, limit, number,
    exception and calculation step found in the clause(s) that decide the question, including the clause's introductory
-   sentence. The answer must then cover EVERY entry of "governing_rules": a student who reads only your answer must not miss
-   a condition that applies to what they asked. Do not add rules that are unrelated to the question.
+   sentence. Read the deciding article to its end: other paragraphs of the same article often define or compute a term the
+   rule uses, set a parallel condition with its alternative, or give an exception or a way out. Those belong to the rule too.
+   Mark each entry "needed": true if a student who asked exactly this question would do something wrong, miss a condition or
+   be unable to follow the answer without it; false if it is about another topic, who decides or publishes something, or a
+   different case. The answer must cover EVERY needed entry and leave the others out.
    Rules that belong together: every limit on the same action (per semester, in total, by date, by approval), every item of
    a cumulative list of conditions together with its alternatives, and every step of a calculation.
-   Write each "governing_rules" entry as one complete rule that a student can read on its own, in the answer language, with
-   its numbers and its exceptions in the same sentence. Never write about the answer or the sources there.
+   Write each "governing_rules" entry as one complete rule that a student can read on its own, with its numbers and its
+   exceptions in the same sentence. Write it in the ANSWER LANGUAGE: translate it when the source is in another language.
+   Never write about the answer or the sources there.
    After writing the answer, put into "left_out" the numbers (1 = first) of the entries the answer does not state, or whose
-   exception it leaves out. The system shows exactly those entries to the student.
+   exception it leaves out. The system shows the needed ones among them to the student.
 4. If a source is a later amendment ("Değişiklik") to a regulation and it changes an article, the amendment prevails; say so.
 5. REFUSE (status="refused") when:
    - "not_found": the sources do not contain the answer (say clearly that it is not in the official documents you have).
@@ -98,7 +103,7 @@ STRICT RULES
    date first and say which semester it belongs to; mention other semesters' dates only briefly. If a date the student asks
    about has already passed, say so.`;
 
-const RESPONSE_SCHEMA = {
+const responseSchema = (language: "Turkish" | "English") => ({
   type: "OBJECT",
   // Model önce ilgili kuralları çıkarır, sonra cevabı yazar; böylece koşul atlama azalır.
   propertyOrdering: [
@@ -112,8 +117,16 @@ const RESPONSE_SCHEMA = {
     },
     governing_rules: {
       type: "ARRAY",
-      items: { type: "STRING" },
-      description: "Every condition, limit, exception and number in the clause(s) that decide the question, each a complete rule sentence in the answer language. Empty if none.",
+      items: {
+        type: "OBJECT",
+        propertyOrdering: ["rule", "needed"],
+        properties: {
+          rule: { type: "STRING", description: `One complete rule sentence, written in ${language}.` },
+          needed: { type: "BOOLEAN", description: "True only if the answer to exactly this question is wrong or incomplete without it." },
+        },
+        required: ["rule", "needed"],
+      },
+      description: "Every condition, limit, exception, number and calculation step in the article(s) that decide the question. Empty if none.",
     },
     status: { type: "STRING", enum: ["answered", "refused"] },
     answer: { type: "STRING", description: "Answer or polite refusal text, in the user's language." },
@@ -134,11 +147,13 @@ const RESPONSE_SCHEMA = {
     redirect_to: { type: "STRING" },
   },
   required: ["asks_about", "governing_rules", "status", "answer", "left_out", "own_record", "cited_sources", "refusal_category"],
-};
+});
+
+type Rule = { rule: string; needed: boolean };
 
 type ModelOut = {
   asks_about?: "agu" | "other_institution" | "unrelated";
-  governing_rules?: string[];
+  governing_rules?: Rule[];
   left_out?: number[]; // governing_rules sıra numaraları (1'den başlar)
   own_record?: boolean;
   status: "answered" | "refused";
@@ -148,7 +163,7 @@ type ModelOut = {
   redirect_to?: string;
 };
 
-const MAX_LEFT_OUT = 5;
+const MAX_LEFT_OUT = 3;
 const plain = (t: string) => t.toLocaleLowerCase("tr").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 // Kuralı değil cevabın kendisini anlatan notlar ("... cevapta detaylandırılmamıştır") öğrenciye gösterilmez.
@@ -169,21 +184,46 @@ function numbersInSources(rule: string, sources: string) {
   });
 }
 
+const TR_WORDS = new Set("ve veya ile için bir bu en az çok olan olarak gerekir gereken göre kadar daha ise öğrenci öğrenciler öğrencinin dersler derslerden tarafından itibaren içinde".split(" "));
+// "not" ve "on" Türkçede de sözcük olduğu için listede yok.
+const EN_WORDS = new Set("the of and or to is are be a an in for with by at from must may can that their students student if".split(" "));
+
+/** Kural cevabın dilinde değilse öğrenciye gösterilmez. Belge adları parantez içinde Türkçe kalabilir. */
+function inLanguage(rule: string, lang: "tr" | "en") {
+  const text = rule.replace(/\([^)]*\)/g, " ");
+  const words = plain(text).split(" ");
+  const tr = words.filter((w) => TR_WORDS.has(w)).length;
+  const en = words.filter((w) => EN_WORDS.has(w)).length;
+  if (tr === en) return lang === "tr" || !/[çğıöşüİ]/.test(text);
+  return (tr > en) === (lang === "tr");
+}
+
+/** Kural cevapta başka sözcüklerle zaten geçiyor mu? Ekler farklı olabildiği için sözcüklerin ilk 5 harfi karşılaştırılır. */
+function alreadySaid(rule: string, answer: string) {
+  const stems = (t: string) => plain(t.replace(/\([^)]*\)/g, " ")).split(" ").filter((w) => /\d/.test(w) || w.length > 3).map((w) => w.slice(0, 5));
+  const said = new Set(stems(answer));
+  const words = Array.from(new Set(stems(rule)));
+  // Sayılardan biri bile cevapta yoksa kural yenidir.
+  return words.every((w) => !/\d/.test(w) || said.has(w)) && words.filter((w) => said.has(w)).length >= words.length * 0.9;
+}
+
 /**
  * Modelin çıkardığı ama cevapta yazmadığını bildirdiği kuralları ve "kişisel kayıt" notunu cevaba ekler.
  * Model burada serbest metin yazamaz, yalnızca kural numarası verir; şüpheli kural hiç gösterilmez.
  */
 export function completeAnswer(
   answer: string,
-  out: { governing_rules?: string[]; left_out?: number[]; own_record?: boolean },
+  out: { governing_rules?: Rule[]; left_out?: number[]; own_record?: boolean },
   sources: string,
   lang: "tr" | "en",
 ) {
   let text = answer.trim();
-  const said = plain(text);
-  const rules = (out.left_out ?? []).map((n) => out.governing_rules?.[n - 1]?.trim().replace(/^(?:[-•*]|\d+[.)])\s+/, "") ?? "");
+  const rules = (out.left_out ?? [])
+    .map((n) => out.governing_rules?.[n - 1])
+    .filter((r) => r?.needed)
+    .map((r) => r!.rule.trim().replace(/^(?:[-•*]|\d+[.)])\s+/, ""));
   const extra = Array.from(new Set(rules))
-    .filter((s) => plain(s) && !said.includes(plain(s)) && !ABOUT_ANSWER_RE.test(s) && numbersInSources(s, sources))
+    .filter((s) => plain(s) && inLanguage(s, lang) && !alreadySaid(s, text) && !ABOUT_ANSWER_RE.test(s) && numbersInSources(s, sources))
     .slice(0, MAX_LEFT_OUT);
   if (extra.length) text += `\n\n${lang === "tr" ? "Ayrıca:" : "Also:"}\n${extra.map((s) => `• ${s}`).join("\n")}`;
   if (out.own_record) {
@@ -304,11 +344,13 @@ export async function answerQuestion(
   const lastUser = [...history].reverse().find((h) => h.role === "user")?.content;
   const rw = await rewriteQuery(question, lastUser, signal);
   if (rw) lang = rw.language;
+  const t1 = Date.now();
 
   // 3) Arama: orijinal soru + düzeltilmiş soru + TR ve EN anahtar kelime sorguları.
   const searchText = question.length < 60 && lastUser ? `${lastUser}\n${question}` : question;
   const queries = rw ? [rw.normalized, rw.search_tr, rw.search_en, searchText] : [searchText];
   const retrieved = await retrieve(supabase, queries, signal);
+  const t2 = Date.now();
   const best = Math.max(0, ...retrieved.map((r) => r.similarity));
 
   if (!retrieved.length || best < config.minSimilarity) {
@@ -349,9 +391,12 @@ export async function answerQuestion(
     signal,
     system: SYSTEM_PROMPT,
     prompt,
-    schema: RESPONSE_SCHEMA,
+    schema: responseSchema(lang === "tr" ? "Turkish" : "English"),
+    hedgeMs: 6_000,
     history: history.slice(-4).map((h) => ({ role: h.role === "assistant" ? "model" : "user", text: h.content.slice(0, 1500) })),
   });
+
+  const t3 = Date.now();
 
   // Başka bir kurumun kuralı sorulduysa AGÜ kuralı onun yerine verilmez; model yine de cevapladıysa ret'e çevrilir.
   if (out.asks_about === "other_institution" && out.status === "answered") {
@@ -408,6 +453,7 @@ export async function answerQuestion(
     latency_ms: Date.now() - t0,
     rewritten: rw,
     model,
-    governing_rules: out.governing_rules,
+    governing_rules: out.governing_rules?.map((r) => `${r.needed ? "" : "(gereksiz) "}${r.rule}`),
+    timing: { rewrite_ms: t1 - t0, search_ms: t2 - t1, answer_ms: t3 - t2 },
   };
 }

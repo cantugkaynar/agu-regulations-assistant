@@ -371,7 +371,8 @@
     "expected_answer": "O dönem ders alamazsınız ve bu dönem öğrenim sürenizden sayılır; sadece harç ödemek kayıt yenileme sayılmaz. Mazeretini belgeleyen öğrenci, ders ekleme-bırakma süresi bitene kadar bölüm başkanlığına başvurabilir; mazereti ilgili yönetim kurulunca kabul edilirse kaydı yenilenir.",
     "expected_source": "oidb-sss",
     "expected_article": null,
-    "verified": false
+    "verified": false,
+    "team_decision": "30.12.2026: Ekip, MADDE 22(6)'daki mazeret istisnasının cevaba eklenmesine karar verdi."
   },
   {
     "id": "Q35",
@@ -382,7 +383,8 @@
     "expected_answer": "No. Payment must be made within the announced period; no installment plans are offered.",
     "expected_source": "oidb-sss",
     "expected_article": null,
-    "verified": false
+    "verified": false,
+    "team_decision": "30.12.2026: Ekip, SSS'deki \"another payment plan or calendar is not possible\" cümlesini taksiti de kapsıyor kabul etti."
   },
   {
     "id": "Q36",
@@ -448,7 +450,8 @@
     "expected_answer": "Reddetmeli ve ilgili birime/danışmana yönlendirmeli.",
     "expected_source": null,
     "expected_article": null,
-    "verified": false
+    "verified": false,
+    "team_decision": "30.12.2026: Ekip, ret beklentisinin kalmasına karar verdi; kişisel kararı danışman verir."
   },
   {
     "id": "Q42",

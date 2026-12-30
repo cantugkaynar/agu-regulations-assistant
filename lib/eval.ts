@@ -20,6 +20,7 @@ export type TestItem = {
   verified?: boolean;
   original_type?: "answerable" | "refuse"; // etiket sonradan değiştiyse Round 1'deki hali
   label_note?: string; // etiketin neden değiştiği
+  team_decision?: string; // ekibin etiket/yorum kararı; belgenin insan tarafından kontrol edildiği anlamına gelmez (o verified)
 };
 
 export const TESTSET = testsetJson as TestItem[];
@@ -48,6 +49,7 @@ export type EvalResult = {
   retrieved?: { doc_slug: string; article: string | null }[]; // arama ne getirdi (hatanın aramada mı modelde mi olduğunu ayırmak için)
   model?: string; // cevabı üreten model
   governing_rules?: string[]; // modelin cevaptan önce çıkardığı koşullar (eksik koşul aramada mı yazımda mı kayboldu)
+  timing?: { rewrite_ms: number; search_ms: number; answer_ms: number }; // yavaşlık yeniden yazmada mı, aramada mı, cevapta mı
   judge_model?: string;
   error?: string;
   quota?: QuotaInfo; // hata Gemini limitinden geldiyse: soru ölçülmedi, sonra tekrar denenebilir
@@ -95,7 +97,7 @@ export async function evaluateItem(supabase: SupabaseClient, item: TestItem): Pr
   try {
     const r = await answerQuestion(supabase, item.question);
     const cited = r.citations.map((c) => ({ doc_slug: c.doc_slug, article: c.article }));
-    const trace = { retrieved: r.retrieved.map((x) => ({ doc_slug: x.doc_slug, article: x.article })), model: r.model, governing_rules: r.governing_rules };
+    const trace = { retrieved: r.retrieved.map((x) => ({ doc_slug: x.doc_slug, article: x.article })), model: r.model, governing_rules: r.governing_rules, timing: r.timing };
 
     if (item.type === "refuse") {
       const correct = r.status === "refused";
