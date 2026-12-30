@@ -368,7 +368,7 @@
     "type": "answerable",
     "category": "kayıt",
     "question": "Kayıt yenileme süresinde kaydımı yenilemezsem ne olur?",
-    "expected_answer": "O dönem ders alamazsınız ve bu dönem öğrenim sürenizden sayılır; sadece harç ödemek kayıt yenileme sayılmaz.",
+    "expected_answer": "O dönem ders alamazsınız ve bu dönem öğrenim sürenizden sayılır; sadece harç ödemek kayıt yenileme sayılmaz. Mazeretini belgeleyen öğrenci, ders ekleme-bırakma süresi bitene kadar bölüm başkanlığına başvurabilir; mazereti ilgili yönetim kurulunca kabul edilirse kaydı yenilenir.",
     "expected_source": "oidb-sss",
     "expected_article": null,
     "verified": false
